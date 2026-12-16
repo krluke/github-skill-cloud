@@ -24,7 +24,7 @@ describe('generateCloud', () => {
     const result = generateCloud(doc);
     const { lightSvg, darkSvg, stats } = result;
 
-    expect(transforms(lightSvg).length).toBeGreaterThan(11);
+    expect(transforms(lightSvg)).toHaveLength(stats.placedCount);
     expect(transforms(lightSvg)).toEqual(transforms(darkSvg));
     expect(fills(lightSvg)).not.toEqual(fills(darkSvg));
     expect(fills(lightSvg)[0]).toBe('#E04F3E'); // coral-navy light primary accent
@@ -33,8 +33,8 @@ describe('generateCloud', () => {
     expect(stats.seed).toBe(DEFAULT_SEED);
     expect(stats.skillCount).toBe(11);
     expect(stats.placedCount).toBe(11);
-    expect(stats.fillerCount).toBeGreaterThan(0);
-    expect(stats.coverage).toBeGreaterThan(0.25);
+    expect(stats.fillerCount).toBe(0);
+    expect(stats.coverage).toBeGreaterThan(0.2);
     expect(stats.coverage).toBeLessThanOrEqual(1);
     expect(stats.unplaced).toEqual([]);
   });
@@ -44,7 +44,7 @@ describe('generateCloud', () => {
     expect(lightSvg).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 840 420" width="840" height="420" role="img" aria-labelledby="title desc">/);
     expect(lightSvg).toContain('<title id="title">Skill cloud</title>');
     expect(lightSvg).toContain('<desc id="desc">Word cloud of 11 skills: TypeScript (10), React (9),');
-    // The description lists each skill once, never the echo duplicates.
+    // The description lists each skill once, and each skill is placed once.
     expect(lightSvg.match(/TypeScript \(10\)/g)).toHaveLength(1);
     expect(lightSvg.endsWith('</svg>\n')).toBe(true);
   });
@@ -55,23 +55,24 @@ describe('generateCloud', () => {
     expect(lightSvg).toContain('<path id="w0" d="M');
     expect(lightSvg).toContain('<use href="#w0" fill="#E04F3E" transform="');
     expect(lightSvg).not.toContain('<text');
-    // Echo mode reuses the 11 unique glyph outlines for every placement.
+    // One reusable glyph outline and one placement per skill.
     const filled = generateCloud(doc);
-    const withEchoes = filled.lightSvg;
-    const defsCount = withEchoes.match(/<path id="w\d+"/g)?.length ?? 0;
-    const useCount = withEchoes.match(/<use href="#w\d+"/g)?.length ?? 0;
+    const defsCount = filled.lightSvg.match(/<path id="w\d+"/g)?.length ?? 0;
+    const useCount = filled.lightSvg.match(/<use href="#w\d+"/g)?.length ?? 0;
     expect(defsCount).toBe(11);
-    expect(useCount).toBe(filled.stats.placedCount + filled.stats.fillerCount);
+    expect(useCount).toBe(filled.stats.placedCount);
+    expect(useCount).toBe(11);
   });
 
-  it('reuses one outline per word regardless of echo size', () => {
-    const { lightSvg } = generateCloud(doc, { override: { fill_gaps: true } });
-    const uses = [...lightSvg.matchAll(/<use href="#(w\d+)"[^>]*scale\(([\d.]+)\)/g)];
-    expect(uses.length).toBeGreaterThan(11);
-    const tsScales = new Set(
-      uses.filter((match) => match[1] === 'w0').map((match) => match[2]),
-    );
-    expect(tsScales.size).toBeGreaterThan(1); // primary + echoes at different sizes
+  it('renders each skill exactly once for every seed', () => {
+    for (const seed of [0, 7, 42, 123, 2026]) {
+      const { lightSvg, stats } = generateCloud(doc, { seed });
+      expect(stats.placedCount, `seed ${seed}`).toBe(11);
+      expect(stats.fillerCount, `seed ${seed}`).toBe(0);
+      expect(stats.unplaced, `seed ${seed}`).toEqual([]);
+      const uses = [...lightSvg.matchAll(/<use href="#w\d+"/g)];
+      expect(uses, `seed ${seed}`).toHaveLength(11);
+    }
   });
 
   it('emits lightweight <text> elements in text mode', () => {
@@ -117,17 +118,19 @@ describe('generateCloud', () => {
     expect(sparse.stats.fillerCount).toBe(0);
     expect(sparse.stats.coverage).toBeLessThan(0.3);
 
-    const rect = generateCloud(doc);
-    const ellipse = generateCloud(doc, { override: { shape: 'ellipse' } });
+    const rect = generateCloud(doc, { override: { width: 600, height: 300 } });
+    const ellipse = generateCloud(doc, {
+      override: { shape: 'ellipse', width: 600, height: 300 },
+    });
     expect(ellipse.lightSvg).not.toBe(rect.lightSvg);
     expect(ellipse.stats.shape).toBe('ellipse');
-    expect(ellipse.stats.fillerCount).toBeGreaterThan(0);
-    expect(ellipse.lightSvg).toContain('viewBox="0 0 840 420"');
+    expect(ellipse.stats.fillerCount).toBe(0);
+    expect(ellipse.lightSvg).toContain('viewBox="0 0 600 300"');
 
     const mono = generateCloud(doc, { override: { theme: 'monochrome' } });
     expect(mono.lightSvg).toContain('fill="#111827"');
     expect(mono.darkSvg).toContain('fill="#F9FAFB"');
-    expect(mono.stats.fillerCount).toBeGreaterThan(0);
+    expect(mono.stats.fillerCount).toBe(0);
   });
 
   it('escapes XML in descriptions and text-mode output', () => {

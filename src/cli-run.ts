@@ -18,7 +18,7 @@ Options:
       --shape <name>    rectangle | ellipse
       --font <name>     sans | condensed | mono | mixed
       --mode <name>     path | text
-      --no-fill-gaps    Disable the small echo words that fill empty space
+      --no-fill-gaps    Disable small fallback placements for skills that do not fit
       --preview         Write <out-dir>/preview.html showing both modes
       --stdout          Print the light-mode SVG to stdout (writes no files)
   -h, --help            Show this help
@@ -153,7 +153,7 @@ export function run(argv: string[]): number {
         `${stats.font} · ${stats.outputMode} · seed ${stats.seed}`,
     );
     log(
-      `  placed ${stats.placedCount} primary + ${stats.fillerCount} echoes ` +
+      `  placed ${stats.placedCount} primary + ${stats.fillerCount} rescued ` +
         `(${Math.round(stats.coverage * 100)}% of canvas covered)`,
     );
     if (stats.unplaced.length > 0) {

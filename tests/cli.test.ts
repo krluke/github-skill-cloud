@@ -95,7 +95,7 @@ describe('skill-cloud CLI', () => {
     ]);
     expect(code).toBe(0);
     expect(stderr).toContain('11 skills · monochrome · ellipse · mixed · text · seed 7');
-    expect(stderr).toContain('placed 11 primary + 0 echoes');
+    expect(stderr).toContain('placed 11 primary + 0 rescued');
 
     const light = fs.readFileSync(path.join(tmp, 'skill-cloud-light.svg'), 'utf8');
     expect(light).toContain('fill="#111827"');

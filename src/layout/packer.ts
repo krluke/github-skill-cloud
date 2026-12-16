@@ -1,6 +1,6 @@
 import type { FontKey, GlyphInfo } from '../adapters/font.js';
 import { round } from '../util.js';
-import { mulberry32, shuffle, type Rng } from './prng.js';
+import { mulberry32, type Rng } from './prng.js';
 import {
   FILLER_MAX_SIZE,
   FILLER_MIN_SIZE,
@@ -54,8 +54,9 @@ export interface UnplacedWord {
 export interface PackResult {
   placements: Placement[];
   unplaced: UnplacedWord[];
-  /** Filled fraction (0..1) of the shape mask, including gap-filler echoes. */
+  /** Filled fraction (0..1) of the shape mask. */
   coverage: number;
+  /** Skills rescued as smaller fallback placements after primary placement. */
   fillerCount: number;
 }
 
@@ -67,22 +68,8 @@ export const WORD_GUTTER = 2;
 export const HERO_LEVEL = 8;
 /** Probability that a skill below HERO_LEVEL is tried horizontally first. */
 export const HORIZONTAL_PROBABILITY = 0.65;
-/**
- * Echo words stay inside a compact, centered region around the primary words
- * rather than stretching to the canvas edges. This is the target fill ratio
- * of that region, not of the whole canvas.
- */
-export const FILL_REGION_TARGET_COVERAGE = 0.8;
-/** Halo added around the primary bounding box where echoes may sit. */
+/** Halo added around the primary bounding box where rescued skills may sit. */
 export const FILL_REGION_MARGIN = 10;
-/** Upper bound on small echo words added by fill_gaps. */
-export const FILL_MAX_WORDS = 180;
-/** Maximum number of echoes generated for any single skill name. */
-export const ECHO_MAX_PER_TEXT = 20;
-/** Minimum center distance between two placements of the same skill name. */
-export const ECHO_MIN_DISTANCE = 80;
-/** Echo duplicates are only generated for small skill sets. */
-export const FILL_SKILL_LIMIT = 15;
 /** Primary words may shrink to this fraction of their computed size before being dropped. */
 export const PRIMARY_MIN_SCALE = 0.7;
 
@@ -91,9 +78,9 @@ const SPIRAL_PITCH = 2.4;
 const SPIRAL_SPACING = 4.5;
 const SPIRAL_MAX_ANGLE_STEP = 0.55;
 const SPIRAL_MAX_SAMPLES = 120_000;
-// Gap-filler echoes are tiny and numerous; rejection sampling inside the mask
-// avoids rescanning the packed centre on every echo while keeping placement
-// deterministic through the same PRNG.
+// Rescued fallback words are tiny; rejection sampling inside the mask avoids
+// rescanning the packed centre while keeping placement deterministic through
+// the same PRNG.
 const FILLER_SAMPLE_ATTEMPTS = 240;
 
 const GRID_CELL = 48;
@@ -294,7 +281,7 @@ function expandBounds(bounds: Bounds, margin: number, mask: Mask): Bounds {
   };
 }
 
-/** Uniform rejection sampling inside optional bounds, used for tiny gap fillers. */
+/** Uniform rejection sampling inside optional bounds, used for tiny fallback words. */
 function findRandomSpot(
   hw: number,
   hh: number,
@@ -427,7 +414,7 @@ function primarySizeSequence(base: number): number[] {
   return sizes;
 }
 
-/** From `top` px down to 11px, one pixel at a time, for gap fillers. */
+/** From `top` px down to 11px, one pixel at a time, for rescued fallback words. */
 function fillerSizeSequence(top: number): number[] {
   const sizes: number[] = [];
   const start = Math.min(FILLER_MAX_SIZE, Math.max(FILLER_MIN_SIZE, Math.round(top)));
@@ -460,7 +447,6 @@ export function packSkills(words: readonly WordInput[], options: PackOptions): P
   const area = maskArea(mask);
   const grid = new BoxGrid();
   const placements: Placement[] = [];
-  const centersByText = new Map<string, { cx: number; cy: number }[]>();
   let filledArea = 0;
 
   const commit = (
@@ -481,9 +467,6 @@ export function packSkills(words: readonly WordInput[], options: PackOptions): P
     const cy = round(attempt.cy, 2);
     grid.insert({ cx, cy, hw: boxW / 2, hh: boxH / 2 });
     filledArea += boxW * boxH;
-    const centers = centersByText.get(word.text);
-    if (centers) centers.push({ cx, cy });
-    else centersByText.set(word.text, [{ cx, cy }]);
     placements.push({
       text: word.text,
       level: word.level,
@@ -529,19 +512,16 @@ export function packSkills(words: readonly WordInput[], options: PackOptions): P
 
   let fillerCount = 0;
 
-  if (options.fillGaps && area > 0) {
-    // Keep fillers inside a compact halo around the primary words so the cloud
-    // stays centered instead of being pushed out to the canvas edges.
+  if (options.fillGaps && area > 0 && unplacedWords.length > 0) {
+    // Keep fallback placements inside a compact halo around the primary words
+    // so the cloud stays centered instead of being pushed to the canvas edges.
     const primaryBounds = boundsOfPlacements(placements);
     const fillRegion = primaryBounds
       ? expandBounds(primaryBounds, FILL_REGION_MARGIN, mask)
       : undefined;
-    const fillArea = fillRegion
-      ? Math.max(1, (fillRegion.maxX - fillRegion.minX) * (fillRegion.maxY - fillRegion.minY))
-      : area;
-    const fillCoverageNow = (): number => (fillArea > 0 ? Math.min(1, filledArea / fillArea) : 0);
 
-    // Pass 2a: rescue skills that did not fit as small echo words.
+    // Each unplaced skill gets one chance at a smaller fallback size. Skills are
+    // never duplicated as echoes: one placement per skill.
     const stillUnplaced: WordInput[] = [];
     for (const word of unplacedWords) {
       const attempt = tryPlace(
@@ -564,66 +544,6 @@ export function packSkills(words: readonly WordInput[], options: PackOptions): P
     }
     unplacedWords.length = 0;
     unplacedWords.push(...stillUnplaced);
-
-    // Pass 2b: for small skill sets, echo skill names as small texture words
-    // until the compact cluster region is dense or no more fit.
-    if (words.length < FILL_SKILL_LIMIT && fillCoverageNow() < FILL_REGION_TARGET_COVERAGE) {
-      // A name that fails at the smallest size can never fit later (the canvas
-      // only gets fuller), so remember failures to keep this loop bounded.
-      const exhausted = new Set<string>();
-      const echoCounts = new Map<string, number>();
-      let rounds = 0;
-      while (
-        fillerCount < FILL_MAX_WORDS &&
-        fillCoverageNow() < FILL_REGION_TARGET_COVERAGE &&
-        rounds < 24
-      ) {
-        rounds += 1;
-        let placedThisRound = 0;
-        for (const word of shuffle(ordered, rand)) {
-          if (fillerCount >= FILL_MAX_WORDS || fillCoverageNow() >= FILL_REGION_TARGET_COVERAGE) {
-            break;
-          }
-          if (exhausted.has(word.text)) continue;
-          if ((echoCounts.get(word.text) ?? 0) >= ECHO_MAX_PER_TEXT) continue;
-
-          // Randomize the echo's starting size (11..16px) so repeats of the
-          // same name do not all render at one identical size.
-          const span = FILLER_MAX_SIZE - FILLER_MIN_SIZE + 1;
-          const top = FILLER_MIN_SIZE + Math.floor(rand() * span);
-          // Keep echoes of one name apart so duplicates never read as a typo.
-          const accept = (cx: number, cy: number): boolean => {
-            const centers = centersByText.get(word.text);
-            if (!centers) return true;
-            for (const center of centers) {
-              if (Math.hypot(cx - center.cx, cy - center.cy) < ECHO_MIN_DISTANCE) return false;
-            }
-            return true;
-          };
-
-          const attempt = tryPlace(
-            word.glyph,
-            fillerSizeSequence(top),
-            orientationOrder(word.level, rand),
-            mask,
-            grid,
-            rand,
-            accept,
-            'random',
-            fillRegion,
-          );
-          if (attempt) {
-            commit(word, 'filler', 3, attempt);
-            fillerCount += 1;
-            echoCounts.set(word.text, (echoCounts.get(word.text) ?? 0) + 1);
-            placedThisRound += 1;
-          } else {
-            exhausted.add(word.text);
-          }
-        }
-        if (placedThisRound === 0) break;
-      }
-    }
   }
 
   recenterPlacements(placements, mask);

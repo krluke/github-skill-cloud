@@ -28,7 +28,7 @@ export function fontSizeForLevel(level: number, canvasHeight: number): number {
   return round(MIN_FONT_SIZE + (sMax - MIN_FONT_SIZE) * t ** EMPHASIS_GAMMA, 2);
 }
 
-/** Small echo words used to fill leftover whitespace: 11..16px, derived from level. */
+/** Small fallback words for skills that do not fit at full size: 11..16px, derived from level. */
 export function fillerFontSize(level: number): number {
   const clamped = clamp(level, LEVEL_MIN, LEVEL_MAX);
   const t = (clamped - LEVEL_MIN) / (LEVEL_MAX - LEVEL_MIN);

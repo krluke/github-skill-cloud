@@ -93,7 +93,6 @@ Cache-Control: public, max-age=14400, s-maxage=14400, stale-while-revalidate=864
 | `width` | `840` | Canvas width in px, `400–1200`. |
 | `height` | `420` | Canvas height in px, `200–800`. |
 | `font` | `condensed` | `condensed` (Roboto Condensed), `sans` (Inter), or `mono` (JetBrains Mono). |
-| `exclude` | — | Comma-separated languages/topics to omit, e.g. `HTML,CSS,Shell`. |
 | `topics` | `true` | Include repository topics alongside languages (`true`/`false`). |
 | `forks` | `false` | Include forked repositories (`true`/`false`). |
 | `seed` | `42` | PRNG seed for deterministic layouts; `0–4294967295`. |
@@ -137,13 +136,13 @@ A single GraphQL query fetches up to 100 owned repositories (newest first) with 
 - **Topics** are counted by repository frequency and scaled into 35–80% of the strongest language weight, letting frameworks sit alongside mid-to-high languages.
 - All weights are min-max normalized onto integer levels `1–10`.
 - **Hybrid mode** merges explicit `skills` over auto-detected entries (case-insensitive replacement, or injected at the declared level).
-- `exclude`, `topics`, and `forks` filter the cached raw data at aggregation time.
+- `topics` and `forks` filter the cached raw data at aggregation time.
 
 ### Layout and rendering
 
 - Font sizes follow a power scale: `14 + (0.18*height - 14) * ((level - 1)/9)^1.6`.
 - Words are sorted largest-first and packed with a canvas-free Axis-Aligned Bounding Box (AABB) spiral packer using a spatial hash grid; words at level ≥ 8 prefer horizontal orientation, lower levels use a 65:35 horizontal bias.
-- Boundaries are enforced with a rectangle or ellipse mask with 16px padding; placed words keep a tight 2px gutter. With fewer than 15 skills, small 11–16px echo words fill gaps inside a compact halo around the primary cluster rather than stretching to the canvas edges. The finished cloud is centered on the canvas, leaving intentional margins instead of forcing full-width coverage.
+- Boundaries are enforced with a rectangle or ellipse mask with 16px padding; placed words keep a tight 2px gutter. Each skill is rendered exactly once—no duplicate or echo words are generated. If a skill does not fit at its computed size, it gets a single smaller fallback placement (11–16px) inside a compact halo around the primary cluster. The finished cloud is centered on the canvas, leaving intentional margins instead of forcing full-width coverage.
 - Glyphs are parsed from bundled WOFF fonts once per isolate, cached by `(font, word)`, and emitted once as reusable `<path>` definitions referenced with `<use>`. Output is deterministic for a given query and seed.
 - Palettes are checked by the test suite for WCAG contrast against `#ffffff` (light) and `#0d1117` (dark); muted palette entries were lightness-adjusted in the same hue where needed for AA compliance.
 

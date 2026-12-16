@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ECHO_MAX_PER_TEXT,
-  ECHO_MIN_DISTANCE,
-  FILL_MAX_WORDS,
-  FILL_REGION_MARGIN,
   MASK_PADDING,
   PRIMARY_MIN_SCALE,
   WORD_GUTTER,
@@ -12,12 +8,7 @@ import {
   type PackOptions,
   type PackResult,
 } from '../src/layout/packer.js';
-import {
-  FILLER_MAX_SIZE,
-  FILLER_MIN_SIZE,
-  MIN_FONT_SIZE,
-  fontSizeForLevel,
-} from '../src/layout/scaler.js';
+import { MIN_FONT_SIZE, fontSizeForLevel } from '../src/layout/scaler.js';
 import { boxOf, makeWords } from './helpers.js';
 
 const BASE: PackOptions = {
@@ -72,7 +63,7 @@ describe('packSkills - placement invariants', () => {
   it('keeps every glyph-box corner inside the ellipse mask', () => {
     const options: PackOptions = { ...BASE, shape: 'ellipse' };
     const result = packSkills(makeWords(), options);
-    expect(result.placements.length).toBeGreaterThan(11);
+    expect(result.placements).toHaveLength(11);
 
     const cx = options.width / 2;
     const cy = options.height / 2;
@@ -102,6 +93,21 @@ describe('packSkills - placement invariants', () => {
     const a = packSkills(makeWords(), BASE);
     const b = packSkills(makeWords(), { ...BASE, seed: 43 });
     expect(JSON.stringify(b.placements)).not.toBe(JSON.stringify(a.placements));
+  });
+
+  it('renders every skill exactly once regardless of seed', () => {
+    const expected = makeWords()
+      .map((word) => word.text)
+      .sort();
+    for (const seed of [0, 1, 7, 42, 99, 1234, 0xffffffff]) {
+      const result = packSkills(makeWords(), { ...BASE, seed });
+      const names = result.placements.map((placement) => placement.text);
+      expect(names, `seed ${seed}`).toHaveLength(makeWords().length);
+      expect(names.sort(), `seed ${seed}`).toEqual(expected);
+      expect(new Set(names).size, `seed ${seed}`).toBe(names.length);
+      expect(result.fillerCount, `seed ${seed}`).toBe(0);
+      expect(result.unplaced, `seed ${seed}`).toEqual([]);
+    }
   });
 });
 
@@ -153,23 +159,26 @@ describe('packSkills - sizing and rotation policy', () => {
   });
 });
 
-describe('packSkills - gap filling', () => {
-  it('adds small echo words when fill_gaps is enabled', () => {
+describe('packSkills - duplicate-free layout and rescues', () => {
+  it('renders each skill once and never adds echo duplicates', () => {
     const withFill = packSkills(makeWords(), BASE);
     const withoutFill = packSkills(makeWords(), { ...BASE, fillGaps: false });
 
     expect(withoutFill.fillerCount).toBe(0);
-    expect(withoutFill.placements).toHaveLength(11);
-    expect(withFill.fillerCount).toBeGreaterThan(0);
-    expect(withFill.fillerCount).toBeLessThanOrEqual(FILL_MAX_WORDS);
-    expect(withFill.coverage).toBeGreaterThan(withoutFill.coverage + 0.05);
+    expect(withFill.fillerCount).toBe(0);
+    expect(withFill.placements).toHaveLength(11);
+    expect(withFill.placements.map((p) => p.text).sort()).toEqual(
+      makeWords()
+        .map((word) => word.text)
+        .sort(),
+    );
+    expect(JSON.stringify(withFill.placements)).toBe(JSON.stringify(withoutFill.placements));
     assertNoOverlaps(withFill);
     assertInsideRect(withFill, BASE.width, BASE.height);
   });
 
   it('keeps the cloud compact and centered instead of stretching to the canvas edges', () => {
-    const withFill = packSkills(makeWords(), BASE);
-    const withoutFill = packSkills(makeWords(), { ...BASE, fillGaps: false });
+    const filled = packSkills(makeWords(), BASE);
 
     const cloudBounds = (result: PackResult) => {
       const boxes = result.placements.map((placement) => boxOf(placement));
@@ -189,18 +198,17 @@ describe('packSkills - gap filling', () => {
       };
     };
 
-    const sparse = cloudBounds(withoutFill);
-    const filled = cloudBounds(withFill);
+    const bounds = cloudBounds(filled);
     // Bounding box is centered on the canvas.
-    expect(filled.cx).toBeCloseTo(BASE.width / 2, 1);
-    expect(filled.cy).toBeCloseTo(BASE.height / 2, 1);
-    // Filling only pads the primary cluster slightly; words do not spread to edges.
-    expect(filled.width).toBeLessThanOrEqual(sparse.width + 2 * FILL_REGION_MARGIN + 2);
-    expect(filled.height).toBeLessThanOrEqual(sparse.height + 2 * FILL_REGION_MARGIN + 2);
-    expect(filled.left).toBeGreaterThan(BASE.width * 0.2);
-    expect(filled.right).toBeLessThan(BASE.width * 0.8);
-    expect(filled.top).toBeGreaterThan(0);
-    expect(filled.bottom).toBeLessThan(BASE.height);
+    expect(bounds.cx).toBeCloseTo(BASE.width / 2, 1);
+    expect(bounds.cy).toBeCloseTo(BASE.height / 2, 1);
+    // Words stay clustered near the center instead of spreading to the edges.
+    expect(bounds.width).toBeLessThan(BASE.width * 0.6);
+    expect(bounds.height).toBeLessThan(BASE.height * 0.9);
+    expect(bounds.left).toBeGreaterThan(BASE.width * 0.2);
+    expect(bounds.right).toBeLessThan(BASE.width * 0.8);
+    expect(bounds.top).toBeGreaterThan(0);
+    expect(bounds.bottom).toBeLessThan(BASE.height);
 
     // Same compact centering inside the ellipse mask.
     const ellipse = packSkills(makeWords(), { ...BASE, shape: 'ellipse' });
@@ -211,37 +219,7 @@ describe('packSkills - gap filling', () => {
     expect(ellipseBounds.height).toBeLessThan(BASE.height * 0.9);
   });
 
-  it('keeps echoes at 11-16px, capped per name, and spread apart', () => {
-    const result = packSkills(makeWords(), BASE);
-    const fillers = result.placements.filter((p) => p.role === 'filler');
-    expect(fillers.length).toBe(result.fillerCount);
-
-    const counts = new Map<string, number>();
-    const centers = new Map<string, { cx: number; cy: number }[]>();
-    for (const filler of fillers) {
-      expect(filler.size).toBeGreaterThanOrEqual(FILLER_MIN_SIZE);
-      expect(filler.size).toBeLessThanOrEqual(FILLER_MAX_SIZE);
-      counts.set(filler.text, (counts.get(filler.text) ?? 0) + 1);
-    }
-    for (const [text, count] of counts) {
-      expect(count, text).toBeLessThanOrEqual(ECHO_MAX_PER_TEXT);
-    }
-
-    // Echoes of the same word never sit next to each other like a typo.
-    for (const placement of result.placements) {
-      const list = centers.get(placement.text) ?? [];
-      for (const other of list) {
-        const distance = Math.hypot(placement.cx - other.cx, placement.cy - other.cy);
-        expect(distance, `${placement.text} duplicates`).toBeGreaterThanOrEqual(
-          ECHO_MIN_DISTANCE - 0.05,
-        );
-      }
-      list.push({ cx: placement.cx, cy: placement.cy });
-      centers.set(placement.text, list);
-    }
-  });
-
-  it('does not generate duplicate echoes for larger skill sets', () => {
+  it('keeps larger skill sets duplicate-free', () => {
     const many: [string, number][] = [
       ['TypeScript', 10],
       ['React', 9],
@@ -262,7 +240,8 @@ describe('packSkills - gap filling', () => {
     ];
     const result = packSkills(makeWords(many), BASE);
     const names = result.placements.map((p) => p.text);
-    expect(new Set(names).size).toBe(names.length); // no repeats beyond the 16 skills
+    expect(new Set(names).size).toBe(names.length);
+    expect(names).toHaveLength(16);
     expect(result.fillerCount).toBe(0);
     assertNoOverlaps(result);
     assertInsideRect(result, BASE.width, BASE.height);
@@ -271,7 +250,7 @@ describe('packSkills - gap filling', () => {
   it('reports skills it cannot fit instead of failing', () => {
     const options: PackOptions = {
       width: 200,
-      height: 100,
+      height: 140,
       shape: 'rectangle',
       seed: 7,
       fillGaps: false,
@@ -288,6 +267,11 @@ describe('packSkills - gap filling', () => {
     const rescued = packSkills(words, { ...options, fillGaps: true });
     expect(rescued.placements.length).toBeGreaterThanOrEqual(result.placements.length);
     expect(rescued.fillerCount).toBeGreaterThan(0);
+    const rescuedNames = rescued.placements.map((p) => p.text);
+    expect(new Set(rescuedNames).size).toBe(rescuedNames.length);
+    for (const filler of rescued.placements.filter((p) => p.role === 'filler')) {
+      expect(filler.colorSlot).toBe(3);
+    }
     assertInsideRect(rescued, options.width, options.height);
     assertNoOverlaps(rescued);
   });

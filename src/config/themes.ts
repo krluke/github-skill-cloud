@@ -13,7 +13,7 @@ export type ThemeName = (typeof THEME_NAMES)[number];
  *   0 = primary accent  -> top-tier skills (always rendered large)
  *   1 = secondary       -> strong skills
  *   2 = tertiary        -> solid skills
- *   3 = muted           -> remaining skills and small gap-filler echoes
+ *   3 = muted           -> remaining skills and small rescued fallback words
  */
 export type Palette = readonly [string, string, string, string];
 
