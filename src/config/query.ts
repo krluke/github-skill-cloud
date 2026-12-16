@@ -1,0 +1,237 @@
+import { z } from 'zod';
+import { THEME_NAMES } from './themes.js';
+
+export const QUERY_MODES = ['auto', 'manual', 'hybrid'] as const;
+export type QueryMode = (typeof QUERY_MODES)[number];
+
+export const QUERY_SCHEMES = ['light', 'dark'] as const;
+export type QueryScheme = (typeof QUERY_SCHEMES)[number];
+
+export const QUERY_SHAPES = ['rectangle', 'ellipse'] as const;
+export type QueryShape = (typeof QUERY_SHAPES)[number];
+
+export const QUERY_FONTS = ['condensed', 'sans', 'mono'] as const;
+export type QueryFont = (typeof QUERY_FONTS)[number];
+
+export const API_LIMITS = {
+  width: { min: 400, max: 1200, default: 840 },
+  height: { min: 200, max: 800, default: 420 },
+  seed: { min: 0, max: 0xffffffff, default: 42 },
+} as const;
+
+export const MAX_QUERY_SKILLS = 50;
+export const MAX_SKILL_NAME = 48;
+
+export interface QuerySkill {
+  name: string;
+  level: number;
+}
+
+export interface ParsedQuery {
+  mode: QueryMode;
+  username?: string;
+  skills?: QuerySkill[];
+  theme: (typeof THEME_NAMES)[number];
+  scheme: QueryScheme;
+  shape: QueryShape;
+  width: number;
+  height: number;
+  font: QueryFont;
+  exclude: string[];
+  topics: boolean;
+  forks: boolean;
+  seed: number;
+}
+
+export class QueryError extends Error {
+  override readonly name = 'QueryError';
+  readonly issues: string[];
+
+  constructor(issues: string[]) {
+    super(`invalid query parameters:\n${issues.map((issue) => `  ${issue}`).join('\n')}`);
+    this.issues = issues;
+  }
+}
+
+const USERNAME_PATTERN = /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i;
+
+function numberParam(min: number, max: number, fallback: number) {
+  return z.preprocess((value) => {
+    if (value === undefined || value === '') return undefined;
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      if (/^-?\d+(?:\.\d+)?$/.test(trimmed)) return Number(trimmed);
+    }
+    return value;
+  }, z.number().int().min(min).max(max).default(fallback));
+}
+
+function booleanParam(fallback: boolean) {
+  return z.preprocess((value) => {
+    if (value === undefined || value === '') return undefined;
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (normalized === 'true' || normalized === '1' || normalized === 'yes') return true;
+      if (normalized === 'false' || normalized === '0' || normalized === 'no') return false;
+    }
+    return value;
+  }, z.boolean().default(fallback));
+}
+
+const rawQuerySchema = z.object({
+  username: z.string().trim().max(200).optional(),
+  skills: z.string().max(4000).optional(),
+  mode: z.enum(QUERY_MODES).default('auto'),
+  theme: z.enum(THEME_NAMES).default('coral-navy'),
+  scheme: z.enum(QUERY_SCHEMES).default('light'),
+  shape: z.enum(QUERY_SHAPES).default('rectangle'),
+  width: numberParam(
+    API_LIMITS.width.min,
+    API_LIMITS.width.max,
+    API_LIMITS.width.default,
+  ),
+  height: numberParam(
+    API_LIMITS.height.min,
+    API_LIMITS.height.max,
+    API_LIMITS.height.default,
+  ),
+  font: z.enum(QUERY_FONTS).default('condensed'),
+  exclude: z.string().max(500).default(''),
+  topics: booleanParam(true),
+  forks: booleanParam(false),
+  seed: numberParam(API_LIMITS.seed.min, API_LIMITS.seed.max, API_LIMITS.seed.default),
+});
+
+type RawQuery = z.infer<typeof rawQuerySchema>;
+
+/**
+ * Parse a manual skill list: `Name:Level,Name:Level`. Names are split on the
+ * LAST colon so labels like `C:Sharp:6` still work. Throws QueryError with all
+ * problems so the API can return one clear fallback SVG.
+ */
+export function parseSkillsParam(text: string): QuerySkill[] {
+  const issues: string[] = [];
+  const entries = text
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+
+  if (entries.length === 0) {
+    throw new QueryError(['skills must be a comma-separated list of Name:Level pairs']);
+  }
+
+  const skills: QuerySkill[] = [];
+  const seen = new Set<string>();
+  entries.forEach((entry, index) => {
+    const separator = entry.lastIndexOf(':');
+    if (separator <= 0 || separator === entry.length - 1) {
+      issues.push(`skills[${index}] "${entry}" must use the Name:Level format (e.g. TypeScript:10)`);
+      return;
+    }
+    const name = entry.slice(0, separator).trim();
+    const levelText = entry.slice(separator + 1).trim();
+    if (name.length === 0 || name.length > MAX_SKILL_NAME) {
+      issues.push(`skills[${index}] name must be 1-${MAX_SKILL_NAME} characters`);
+    }
+    if (!/^\d+$/.test(levelText)) {
+      issues.push(`skills[${index}] level "${levelText}" must be an integer from 1 to 10`);
+      return;
+    }
+    const level = Number(levelText);
+    if (level < 1 || level > 10) {
+      issues.push(`skills[${index}] level ${level} must be between 1 and 10`);
+    }
+    const key = name.toLowerCase();
+    if (name.length > 0 && seen.has(key)) {
+      issues.push(`skills[${index}] duplicate skill name "${name}"`);
+    } else if (name.length > 0) {
+      seen.add(key);
+    }
+    if (name.length > 0 && name.length <= MAX_SKILL_NAME && level >= 1 && level <= 10) {
+      skills.push({ name, level });
+    }
+  });
+
+  if (entries.length > MAX_QUERY_SKILLS) {
+    issues.push(`skills supports at most ${MAX_QUERY_SKILLS} entries (received ${entries.length})`);
+  }
+  if (issues.length > 0) throw new QueryError(issues);
+  return skills;
+}
+
+function parseExclude(text: string): string[] {
+  const values = text
+    .split(',')
+    .map((value) => value.trim().toLowerCase())
+    .filter((value) => value.length > 0);
+  return [...new Set(values)];
+}
+
+/** Validate and normalize raw query parameters (URLSearchParams or plain object). */
+export function parseQuery(raw: Record<string, unknown>): ParsedQuery {
+  const parsed = rawQuerySchema.safeParse(raw);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((issue) => {
+      const location = issue.path.length > 0 ? issue.path.join('.') : 'query';
+      return `${location}: ${issue.message}`;
+    });
+    throw new QueryError(issues);
+  }
+  const query: RawQuery = parsed.data;
+  const issues: string[] = [];
+
+  let username: string | undefined;
+  if (query.username !== undefined && query.username.length > 0) {
+    if (!USERNAME_PATTERN.test(query.username)) {
+      issues.push(
+        `username "${query.username}" is not a valid GitHub username (1-39 letters, digits, or single hyphens)`,
+      );
+    } else {
+      username = query.username.toLowerCase();
+    }
+  }
+
+  let skills: QuerySkill[] | undefined;
+  if (query.skills !== undefined && query.skills.trim().length > 0) {
+    try {
+      skills = parseSkillsParam(query.skills);
+    } catch (error) {
+      if (error instanceof QueryError) issues.push(...error.issues);
+      else throw error;
+    }
+  }
+
+  if ((query.mode === 'auto' || query.mode === 'hybrid') && !username) {
+    issues.push(`mode=${query.mode} requires the "username" parameter`);
+  }
+  if ((query.mode === 'manual' || query.mode === 'hybrid') && !skills) {
+    issues.push(`mode=${query.mode} requires the "skills" parameter (Name:Level,...)`);
+  }
+  if (issues.length > 0) throw new QueryError(issues);
+
+  return {
+    mode: query.mode,
+    username,
+    skills,
+    theme: query.theme,
+    scheme: query.scheme,
+    shape: query.shape,
+    width: query.width,
+    height: query.height,
+    font: query.font,
+    exclude: parseExclude(query.exclude),
+    topics: query.topics,
+    forks: query.forks,
+    seed: query.seed,
+  };
+}
+
+export function searchParamsToObject(params: URLSearchParams): Record<string, string> {
+  const raw: Record<string, string> = {};
+  for (const [key, value] of params.entries()) {
+    // First value wins so duplicated params are deterministic.
+    if (!(key in raw)) raw[key] = value;
+  }
+  return raw;
+}
