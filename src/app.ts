@@ -1,0 +1,540 @@
+import { Hono } from 'hono';
+import type { CacheProvider } from './adapters/cache.js';
+import { createMemoryCache } from './adapters/cache.js';
+import type { FontProvider } from './adapters/font.js';
+import {
+  QueryError,
+  parseQuery,
+  searchParamsToObject,
+  type ParsedQuery,
+} from './config/query.js';
+import { renderScheme, type CloudConfig, type CloudSkill } from './core.js';
+import { aggregateRepos, type RawRepo } from './github/aggregator.js';
+import {
+  GitHubAuthError,
+  GitHubError,
+  GitHubNotFoundError,
+  GitHubRateLimitError,
+  createGitHubClient,
+  parseTokens,
+  type GitHubClient,
+} from './github/client.js';
+import { renderErrorSvg } from './render/error-svg.js';
+import { escapeXml } from './util.js';
+
+export type RuntimeName = 'workers' | 'docker';
+
+export interface AppEnv {
+  GITHUB_TOKENS?: string;
+}
+
+export interface AppOptions {
+  /** Runtime font provider (Node filesystem loader or Workers bundled bytes). */
+  fonts: FontProvider;
+  /** Cache adapter; defaults to an in-memory LRU suitable for tests/local use. */
+  cache?: CacheProvider;
+  /** Fixed GitHub client (tests). Otherwise built from env/option tokens. */
+  github?: GitHubClient;
+  /** Fallback token list when the runtime env does not provide GITHUB_TOKENS. */
+  tokens?: string | readonly string[];
+  fetchImpl?: typeof fetch;
+  runtime?: RuntimeName;
+  /** Injectable clock for uptime reporting in tests. */
+  now?: () => number;
+}
+
+export const SVG_CONTENT_TYPE = 'image/svg+xml; charset=utf-8';
+export const SVG_CACHE_CONTROL =
+  'public, max-age=14400, s-maxage=14400, stale-while-revalidate=86400';
+export const ERROR_CACHE_CONTROL = 'no-store, max-age=60';
+const DATA_TTL_SECONDS = 4 * 60 * 60;
+const SVG_TTL_SECONDS = 4 * 60 * 60;
+const GITHUB_DATA_KEY_PREFIX = 'gh:user:';
+const SVG_KEY_PREFIX = 'svg:';
+
+interface ErrorHints {
+  width: number;
+  height: number;
+  scheme: 'light' | 'dark';
+}
+
+function readErrorHints(raw: Record<string, string>): ErrorHints {
+  const width = /^\d+$/.test(raw.width ?? '') ? Number(raw.width) : 840;
+  const height = /^\d+$/.test(raw.height ?? '') ? Number(raw.height) : 420;
+  return {
+    width: Number.isFinite(width) ? width : 840,
+    height: Number.isFinite(height) ? height : 420,
+    scheme: raw.scheme === 'dark' ? 'dark' : 'light',
+  };
+}
+
+function svgErrorResponse(
+  message: string,
+  status: number,
+  hints: ErrorHints,
+  title = 'Skill cloud unavailable',
+): Response {
+  const svg = renderErrorSvg({
+    message,
+    width: hints.width,
+    height: hints.height,
+    scheme: hints.scheme,
+    title,
+  });
+  return new Response(svg, {
+    status,
+    headers: {
+      'Content-Type': SVG_CONTENT_TYPE,
+      'Cache-Control': ERROR_CACHE_CONTROL,
+    },
+  });
+}
+
+function toCloudConfig(query: ParsedQuery): CloudConfig {
+  return {
+    width: query.width,
+    height: query.height,
+    theme: query.theme,
+    shape: query.shape,
+    font: query.font,
+    fillGaps: true,
+    outputMode: 'path',
+  };
+}
+
+function canonicalQuery(query: ParsedQuery): string {
+  const skills = (query.skills ?? []).map((skill) => `${skill.name}:${skill.level}`).join(',');
+  return [
+    `mode=${query.mode}`,
+    `username=${query.username ?? ''}`,
+    `skills=${skills}`,
+    `theme=${query.theme}`,
+    `scheme=${query.scheme}`,
+    `shape=${query.shape}`,
+    `width=${query.width}`,
+    `height=${query.height}`,
+    `font=${query.font}`,
+    `exclude=${[...query.exclude].sort().join(',')}`,
+    `topics=${query.topics}`,
+    `forks=${query.forks}`,
+    `seed=${query.seed}`,
+  ].join('&');
+}
+
+async function sha256Hex(input: string): Promise<string> {
+  const digest = await globalThis.crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(input),
+  );
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function safeCacheGet(cache: CacheProvider, key: string): Promise<string | null> {
+  try {
+    return await cache.get(key);
+  } catch {
+    return null;
+  }
+}
+
+async function safeCacheSet(
+  cache: CacheProvider,
+  key: string,
+  value: string,
+  ttlSeconds: number,
+): Promise<void> {
+  try {
+    await cache.set(key, value, ttlSeconds);
+  } catch {
+    // Cache failures must never turn a valid SVG into an error response.
+  }
+}
+
+function parseRawRepos(text: string): RawRepo[] | null {
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    if (!Array.isArray(parsed)) return null;
+    return parsed as RawRepo[];
+  } catch {
+    return null;
+  }
+}
+
+function previewHtml(requestUrl: string): string {
+  const url = new URL(requestUrl);
+  const params = url.searchParams;
+  const hasParams = [...params.keys()].length > 0;
+  const get = (key: string, fallback: string): string => params.get(key) ?? fallback;
+  const mode = hasParams ? get('mode', 'auto') : 'manual';
+  const skills = hasParams ? get('skills', '') : 'TypeScript:10,React:9,Next.js:8,Docker:7,PostgreSQL:6';
+  const username = get('username', '');
+  const theme = get('theme', 'coral-navy');
+  const scheme = get('scheme', 'light');
+  const shape = get('shape', 'rectangle');
+  const width = get('width', '840');
+  const height = get('height', '420');
+  const font = get('font', 'condensed');
+  const exclude = get('exclude', '');
+  const seed = get('seed', '42');
+  const topics = get('topics', 'true') !== 'false';
+  const forks = get('forks', 'false') === 'true';
+
+  const themeOptions = ['coral-navy', 'warm-earth', 'github-modern', 'ocean-teal', 'monochrome']
+    .map(
+      (name) =>
+        `<option value="${name}"${name === theme ? ' selected' : ''}>${name}</option>`,
+    )
+    .join('');
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>github-skill-cloud preview</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: #f6f8fa; color: #1f2328; }
+  main { max-width: 1120px; margin: 0 auto; padding: 24px; display: grid; gap: 20px; grid-template-columns: 320px 1fr; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  h1 { margin: 0; font-size: 20px; }
+  .card { background: #fff; border: 1px solid #d0d7de; border-radius: 10px; padding: 16px; }
+  .fields { display: grid; gap: 10px; }
+  label { display: grid; gap: 4px; font-size: 12px; font-weight: 600; }
+  input, select { font: inherit; padding: 6px 8px; border: 1px solid #d0d7de; border-radius: 6px; background: #fff; color: inherit; }
+  .check { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+  .check input { width: auto; }
+  button { font: inherit; padding: 8px 12px; border-radius: 6px; border: 0; background: #0969da; color: #fff; cursor: pointer; font-weight: 600; }
+  .preview { display: grid; gap: 12px; place-items: center; }
+  .preview img { max-width: 100%; height: auto; border-radius: 8px; border: 1px solid #d0d7de; background: #fff; }
+  .preview.dark img { background: #0d1117; }
+  pre { width: 100%; box-sizing: border-box; overflow: auto; background: #f6f8fa; border: 1px solid #d0d7de; border-radius: 8px; padding: 10px; font-size: 12px; margin: 0; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+</style>
+</head>
+<body>
+<main>
+  <section class="card">
+    <h1>Skill cloud preview</h1>
+    <p style="font-size:13px;color:#57606a;margin:8px 0 14px">Choose parameters, then copy the snippet into your profile README.</p>
+    <div class="fields">
+      <label>Mode
+        <select id="mode">
+          <option value="manual"${mode === 'manual' ? ' selected' : ''}>manual (skills only)</option>
+          <option value="auto"${mode === 'auto' ? ' selected' : ''}>auto (GitHub user)</option>
+          <option value="hybrid"${mode === 'hybrid' ? ' selected' : ''}>hybrid (GitHub + overrides)</option>
+        </select>
+      </label>
+      <label>GitHub username
+        <input id="username" value="${escapeXml(username)}" placeholder="octocat">
+      </label>
+      <label>Skills (Name:Level,...)
+        <input id="skills" value="${escapeXml(skills)}" placeholder="TypeScript:10,React:9,Docker:7">
+      </label>
+      <div class="row">
+        <label>Theme
+          <select id="theme">${themeOptions}</select>
+        </label>
+        <label>Scheme
+          <select id="scheme">
+            <option value="light"${scheme === 'light' ? ' selected' : ''}>light</option>
+            <option value="dark"${scheme === 'dark' ? ' selected' : ''}>dark</option>
+          </select>
+        </label>
+      </div>
+      <div class="row">
+        <label>Shape
+          <select id="shape">
+            <option value="rectangle"${shape === 'rectangle' ? ' selected' : ''}>rectangle</option>
+            <option value="ellipse"${shape === 'ellipse' ? ' selected' : ''}>ellipse</option>
+          </select>
+        </label>
+        <label>Font
+          <select id="font">
+            <option value="condensed"${font === 'condensed' ? ' selected' : ''}>condensed</option>
+            <option value="sans"${font === 'sans' ? ' selected' : ''}>sans</option>
+            <option value="mono"${font === 'mono' ? ' selected' : ''}>mono</option>
+          </select>
+        </label>
+      </div>
+      <div class="row">
+        <label>Width (400-1200)
+          <input id="width" type="number" min="400" max="1200" value="${escapeXml(width)}">
+        </label>
+        <label>Height (200-800)
+          <input id="height" type="number" min="200" max="800" value="${escapeXml(height)}">
+        </label>
+      </div>
+      <label>Exclude (comma-separated languages/topics)
+        <input id="exclude" value="${escapeXml(exclude)}" placeholder="HTML,CSS,Shell">
+      </label>
+      <label>Seed
+        <input id="seed" type="number" value="${escapeXml(seed)}">
+      </label>
+      <label class="check"><input id="topics" type="checkbox"${topics ? ' checked' : ''}> Include repository topics</label>
+      <label class="check"><input id="forks" type="checkbox"${forks ? ' checked' : ''}> Include forked repositories</label>
+      <button id="copy" type="button">Copy README snippet</button>
+    </div>
+  </section>
+  <section class="preview card" id="preview">
+    <img id="cloud" alt="Skill cloud preview">
+    <pre id="snippet"></pre>
+  </section>
+</main>
+<script>
+(function () {
+  var base = location.origin + '/api';
+  function build() {
+    var mode = document.getElementById('mode').value;
+    var params = new URLSearchParams();
+    params.set('mode', mode);
+    if (mode !== 'manual') {
+      var username = document.getElementById('username').value.trim();
+      if (username) params.set('username', username);
+    }
+    if (mode !== 'auto') {
+      var skills = document.getElementById('skills').value.trim();
+      if (skills) params.set('skills', skills);
+    }
+    params.set('theme', document.getElementById('theme').value);
+    params.set('scheme', document.getElementById('scheme').value);
+    params.set('shape', document.getElementById('shape').value);
+    params.set('width', document.getElementById('width').value);
+    params.set('height', document.getElementById('height').value);
+    params.set('font', document.getElementById('font').value);
+    params.set('seed', document.getElementById('seed').value);
+    var exclude = document.getElementById('exclude').value.trim();
+    if (exclude) params.set('exclude', exclude);
+    if (!document.getElementById('topics').checked) params.set('topics', 'false');
+    if (document.getElementById('forks').checked) params.set('forks', 'true');
+    return base + '?' + params.toString();
+  }
+  var img = document.getElementById('cloud');
+  var snippet = document.getElementById('snippet');
+  var preview = document.getElementById('preview');
+  function update() {
+    var light = build();
+    var darkParams = new URLSearchParams(new URL(light).search);
+    darkParams.set('scheme', 'dark');
+    var dark = base + '?' + darkParams.toString();
+    img.src = light;
+    preview.classList.toggle('dark', document.getElementById('scheme').value === 'dark');
+    snippet.textContent =
+      '<picture>\\n' +
+      '  <source media="(prefers-color-scheme: dark)" srcset="' + dark + '">\\n' +
+      '  <source media="(prefers-color-scheme: light)" srcset="' + light + '">\\n' +
+      '  <img alt="GitHub Skill Cloud" src="' + light + '" width="100%">\\n' +
+      '</picture>\\n\\n' +
+      '![GitHub Skill Cloud](' + light + ')';
+  }
+  document.querySelectorAll('input, select').forEach(function (el) {
+    el.addEventListener(el.type === 'number' || el.type === 'text' || el.tagName === 'INPUT' && !el.type ? 'input' : 'change', update);
+  });
+  document.getElementById('copy').addEventListener('click', function () {
+    if (navigator.clipboard) navigator.clipboard.writeText(snippet.textContent || '');
+  });
+  update();
+})();
+</script>
+</body>
+</html>
+`;
+}
+
+export function createApp(options: AppOptions): Hono<{ Bindings: AppEnv }> {
+  if (!options.fonts) throw new Error('createApp requires a font provider');
+  const app = new Hono<{ Bindings: AppEnv }>();
+  const cache = options.cache ?? createMemoryCache();
+  const now = options.now ?? Date.now;
+  const startedAt = now();
+  const runtime: RuntimeName = options.runtime ?? 'docker';
+  const fallbackTokens: string[] =
+    typeof options.tokens === 'string'
+      ? parseTokens(options.tokens)
+      : [...(options.tokens ?? [])];
+  const clients = new Map<string, GitHubClient>();
+
+  const resolveClient = (env: AppEnv | undefined): GitHubClient => {
+    if (options.github) return options.github;
+    const tokens = env?.GITHUB_TOKENS ? parseTokens(env.GITHUB_TOKENS) : fallbackTokens;
+    if (tokens.length === 0) {
+      return createGitHubClient({ tokens: [], fetchImpl: options.fetchImpl });
+    }
+    const key = tokens.join('\n');
+    let client = clients.get(key);
+    if (!client) {
+      client = createGitHubClient({ tokens, fetchImpl: options.fetchImpl });
+      clients.set(key, client);
+    }
+    return client;
+  };
+
+  const handler = async (c: {
+    req: { url: string };
+    env: AppEnv;
+  }): Promise<Response> => {
+    let raw: Record<string, string> = {};
+    let query: ParsedQuery;
+    try {
+      raw = searchParamsToObject(new URL(c.req.url).searchParams);
+      query = parseQuery(raw);
+    } catch (error) {
+      const hints = readErrorHints(raw);
+      if (error instanceof QueryError) {
+        return svgErrorResponse(error.message, 400, hints, 'Invalid request');
+      }
+      return svgErrorResponse('Could not parse request parameters.', 400, hints);
+    }
+    const hints: ErrorHints = { width: query.width, height: query.height, scheme: query.scheme };
+
+    const cacheKey = `${SVG_KEY_PREFIX}${await sha256Hex(canonicalQuery(query))}`;
+    const cachedSvg = await safeCacheGet(cache, cacheKey);
+    if (cachedSvg) {
+      return new Response(cachedSvg, {
+        status: 200,
+        headers: {
+          'Content-Type': SVG_CONTENT_TYPE,
+          'Cache-Control': SVG_CACHE_CONTROL,
+          'X-Cache': 'HIT',
+        },
+      });
+    }
+
+    let skills: CloudSkill[];
+    if (query.mode === 'manual') {
+      skills = query.skills ?? [];
+    } else {
+      const username = query.username!;
+      const dataKey = `${GITHUB_DATA_KEY_PREFIX}${username}`;
+      const cachedData = await safeCacheGet(cache, dataKey);
+      let repos = cachedData ? parseRawRepos(cachedData) : null;
+      if (!repos) {
+        try {
+          repos = await resolveClient(c.env).fetchRepos(username);
+        } catch (error) {
+          if (error instanceof GitHubNotFoundError) {
+            return svgErrorResponse(error.message, 404, hints, 'GitHub user not found');
+          }
+          if (error instanceof GitHubRateLimitError) {
+            return svgErrorResponse(error.message, 503, hints, 'GitHub rate limit reached');
+          }
+          if (error instanceof GitHubAuthError) {
+            return svgErrorResponse(
+              `${error.message}. Use ?mode=manual&skills=Name:Level for manual mode.`,
+              503,
+              hints,
+              'GitHub is not configured',
+            );
+          }
+          if (error instanceof GitHubError) {
+            return svgErrorResponse(error.message, error.status, hints, 'GitHub request failed');
+          }
+          return svgErrorResponse(
+            'GitHub API could not be reached. Please try again shortly.',
+            502,
+            hints,
+            'GitHub request failed',
+          );
+        }
+        await safeCacheSet(cache, dataKey, JSON.stringify(repos), DATA_TTL_SECONDS);
+      }
+
+      skills = aggregateRepos(repos, {
+        includeForks: query.forks,
+        includeTopics: query.topics,
+        exclude: query.exclude,
+        manual: query.mode === 'hybrid' ? query.skills : undefined,
+      });
+      if (skills.length === 0) {
+        return svgErrorResponse(
+          `No languages or topics were found for GitHub user "${username}". Try enabling forks or topics, or use manual mode.`,
+          422,
+          hints,
+          'No skills found',
+        );
+      }
+    }
+
+    let svg: string;
+    try {
+      const rendered = renderScheme({
+        skills,
+        config: toCloudConfig(query),
+        scheme: query.scheme,
+        seed: query.seed,
+        fonts: options.fonts,
+      });
+      svg = rendered.svg;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to render SVG';
+      return svgErrorResponse(message, 500, hints, 'Render failed');
+    }
+
+    await safeCacheSet(cache, cacheKey, svg, SVG_TTL_SECONDS);
+    return new Response(svg, {
+      status: 200,
+      headers: {
+        'Content-Type': SVG_CONTENT_TYPE,
+        'Cache-Control': SVG_CACHE_CONTROL,
+        'X-Cache': 'MISS',
+      },
+    });
+  };
+
+  app.get('/api', (c) => handler({ req: { url: c.req.url }, env: c.env }));
+  app.get('/api/cloud', (c) => handler({ req: { url: c.req.url }, env: c.env }));
+
+  app.get('/health', (c) => {
+    const client = resolveClient(c.env);
+    const rateLimit = client.getRateLimit();
+    return c.json(
+      {
+        status: 'ok',
+        runtime,
+        uptime: Math.max(0, Math.floor((now() - startedAt) / 1000)),
+        github: {
+          rateLimit,
+        },
+      },
+      200,
+      {
+        'Cache-Control': 'no-store',
+      },
+    );
+  });
+
+  app.get('/api/preview', (c) => {
+    return new Response(previewHtml(c.req.url), {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+      },
+    });
+  });
+
+  app.notFound((c) => {
+    if (c.req.path.startsWith('/api')) {
+      return svgErrorResponse(`Unknown endpoint "${c.req.path}".`, 404, {
+        width: 840,
+        height: 420,
+        scheme: 'light',
+      });
+    }
+    return c.text('Not found', 404);
+  });
+
+  app.onError((error, c) => {
+    if (c.req.path.startsWith('/api')) {
+      return svgErrorResponse(
+        error instanceof Error ? error.message : 'Unexpected server error',
+        500,
+        { width: 840, height: 420, scheme: 'light' },
+        'Server error',
+      );
+    }
+    return c.text('Internal server error', 500);
+  });
+
+  return app;
+}

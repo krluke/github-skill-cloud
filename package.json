@@ -1,7 +1,7 @@
 {
   "name": "github-skill-cloud",
   "version": "0.1.0",
-  "description": "Deterministic, self-hosted SVG skill word clouds for GitHub profile READMEs",
+  "description": "Dynamic SVG skill word cloud API for GitHub profile READMEs (Cloudflare Workers + Docker)",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -21,7 +21,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "cli": "node dist/cli.js",
-    "preview": "npm run build && node dist/cli.js --config skills.yml --preview"
+    "preview": "npm run build && node dist/cli.js --config skills.yml --preview",
+    "dev": "tsx watch src/entrypoints/node.ts",
+    "start": "node dist/node.js",
+    "dev:worker": "npm run build && npx wrangler dev"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.13",
