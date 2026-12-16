@@ -1,5 +1,5 @@
 import type { Palette } from '../config/themes.js';
-import type { Placement } from '../layout/packer.js';
+import type { ArtworkItem, Placement } from '../layout/packer.js';
 import { escapeXml } from '../util.js';
 import { FONT_FAMILIES, REFERENCE_SIZE } from '../adapters/font.js';
 import { formatCoord, formatScale } from './optimizer.js';
@@ -31,6 +31,38 @@ function placementTransform(placement: Placement): string {
   );
 }
 
+function artworkItemSvg(item: ArtworkItem, fill: string, mode: OutputMode): string {
+  if (item.kind === 'text') {
+    if (mode === 'path') {
+      return (
+        `<path d="${item.glyph.pathData}" fill="${fill}" ` +
+        `transform="translate(${formatCoord(item.x)} ${formatCoord(item.y)})"/>`
+      );
+    }
+    return (
+      `<text transform="translate(${formatCoord(item.x)} ${formatCoord(item.y)})" x="0" ` +
+      `y="${formatCoord(item.glyph.baseline)}" font-family="${FONT_FAMILIES[item.font]}" ` +
+      `font-size="${REFERENCE_SIZE}" font-weight="700" fill="${fill}">` +
+      `${escapeXml(item.text)}</text>`
+    );
+  }
+  const scaleX = formatScale(item.width / item.asset.width);
+  const scaleY = formatScale(item.height / item.asset.height);
+  return (
+    `<g transform="translate(${formatCoord(item.x)} ${formatCoord(item.y)}) ` +
+    `scale(${scaleX} ${scaleY})">${item.asset.body}</g>`
+  );
+}
+
+function artworkSvg(placement: Placement, fill: string, mode: OutputMode): string {
+  const items = placement.artwork?.items ?? [];
+  return (
+    `<g transform="${placementTransform(placement)}">` +
+    items.map((item) => artworkItemSvg(item, fill, mode)).join('') +
+    `</g>`
+  );
+}
+
 /**
  * Render one SVG. Geometry comes from a single shared placement list, so the
  * light and dark variants are pixel-identical apart from fill colors.
@@ -48,10 +80,11 @@ export function renderSvg(placements: readonly Placement[], options: RenderOptio
 
   if (mode === 'path') {
     // One outlined path per unique (font, text); placements reference it with
-    // <use>, which keeps echo-heavy clouds small.
+    // <use>. Artwork placements embed their own icon/wordmark markup instead.
     const ids = new Map<string, string>();
     const defs: string[] = [];
     for (const placement of placements) {
+      if (placement.artwork) continue;
       const key = `${placement.font}\u0000${placement.text}`;
       if (ids.has(key)) continue;
       const id = `w${ids.size}`;
@@ -67,8 +100,12 @@ export function renderSvg(placements: readonly Placement[], options: RenderOptio
 
     lines.push('  <g>');
     for (const placement of placements) {
-      const id = ids.get(`${placement.font}\u0000${placement.text}`);
       const fill = palette[placement.colorSlot] ?? palette[3];
+      if (placement.artwork) {
+        lines.push(`    ${artworkSvg(placement, fill, mode)}`);
+        continue;
+      }
+      const id = ids.get(`${placement.font}\u0000${placement.text}`);
       lines.push(
         `    <use href="#${id}" fill="${fill}" transform="${placementTransform(placement)}"/>`,
       );
@@ -77,9 +114,13 @@ export function renderSvg(placements: readonly Placement[], options: RenderOptio
   } else {
     lines.push('  <g>');
     for (const placement of placements) {
+      const fill = palette[placement.colorSlot] ?? palette[3];
+      if (placement.artwork) {
+        lines.push(`    ${artworkSvg(placement, fill, mode)}`);
+        continue;
+      }
       const scale = scaleFor(placement);
       const baseline = formatCoord(placement.glyph.baseline * scale - placement.height / 2);
-      const fill = palette[placement.colorSlot] ?? palette[3];
       const transform =
         placement.angle === 0
           ? `translate(${formatCoord(placement.cx)} ${formatCoord(placement.cy)})`

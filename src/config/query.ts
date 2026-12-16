@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { getDeviconAssets } from '../devicon.js';
 import { THEME_NAMES } from './themes.js';
 
 export const QUERY_MODES = ['auto', 'manual', 'hybrid'] as const;
@@ -37,6 +38,10 @@ export interface ParsedQuery {
   width: number;
   height: number;
   font: QueryFont;
+  /** Selected icon variant per lowercase skill name (present when Icon is checked). */
+  icons?: Record<string, string>;
+  /** Selected text-image variant per lowercase skill name (present when Text is checked). */
+  texts?: Record<string, string>;
   topics: boolean;
   forks: boolean;
   seed: number;
@@ -81,6 +86,8 @@ function booleanParam(fallback: boolean) {
 const rawQuerySchema = z.object({
   username: z.string().trim().max(200).optional(),
   skills: z.string().max(4000).optional(),
+  icons: z.string().max(4000).optional(),
+  texts: z.string().max(4000).optional(),
   mode: z.enum(QUERY_MODES).default('auto'),
   theme: z.enum(THEME_NAMES).default('coral-navy'),
   scheme: z.enum(QUERY_SCHEMES).default('light'),
@@ -158,6 +165,60 @@ export function parseSkillsParam(text: string): QuerySkill[] {
   return skills;
 }
 
+function parseAssetSelections(
+  text: string,
+  param: 'icons' | 'texts',
+): Record<string, string> {
+  const issues: string[] = [];
+  const entries = text
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+  if (entries.length === 0) {
+    throw new QueryError([`${param} must be a comma-separated list of Name:Variant pairs`]);
+  }
+  const selections: Record<string, string> = {};
+  entries.forEach((entry, index) => {
+    const separator = entry.lastIndexOf(':');
+    if (separator <= 0 || separator === entry.length - 1) {
+      issues.push(`${param}[${index}] "${entry}" must use the Name:Variant format`);
+      return;
+    }
+    const name = entry.slice(0, separator).trim();
+    const variant = entry.slice(separator + 1).trim().toLowerCase();
+    if (name.length === 0 || name.length > MAX_SKILL_NAME) {
+      issues.push(`${param}[${index}] name must be 1-${MAX_SKILL_NAME} characters`);
+      return;
+    }
+    if (!/^(?:default|[a-z0-9]+(?:-[a-z0-9]+)*)$/.test(variant)) {
+      issues.push(`${param}[${index}] variant "${variant}" is not a valid Devicon variant`);
+      return;
+    }
+    const asset = getDeviconAssets(name);
+    const available = asset ? (param === 'icons' ? asset.icons : asset.texts) : [];
+    if (variant !== 'default' && !available.includes(variant)) {
+      const kind = param === 'icons' ? 'icon' : 'text image';
+      issues.push(
+        `${param}[${index}] "${name}" has no ${kind} variant "${variant}" (available: Default${
+          available.length > 0 ? `, ${available.join(', ')}` : ''
+        })`,
+      );
+      return;
+    }
+    const key = name.toLowerCase();
+    if (key in selections) {
+      issues.push(`${param}[${index}] duplicate skill name "${name}"`);
+      return;
+    }
+    selections[key] = variant;
+  });
+  if (entries.length > MAX_QUERY_SKILLS) {
+    issues.push(`${param} supports at most ${MAX_QUERY_SKILLS} entries (received ${entries.length})`);
+  }
+  if (issues.length > 0) throw new QueryError(issues);
+  return selections;
+}
+
 /** Validate and normalize raw query parameters (URLSearchParams or plain object). */
 export function parseQuery(raw: Record<string, unknown>): ParsedQuery {
   const parsed = rawQuerySchema.safeParse(raw);
@@ -192,6 +253,25 @@ export function parseQuery(raw: Record<string, unknown>): ParsedQuery {
     }
   }
 
+  let icons: Record<string, string> | undefined;
+  if (query.icons !== undefined && query.icons.trim().length > 0) {
+    try {
+      icons = parseAssetSelections(query.icons, 'icons');
+    } catch (error) {
+      if (error instanceof QueryError) issues.push(...error.issues);
+      else throw error;
+    }
+  }
+  let texts: Record<string, string> | undefined;
+  if (query.texts !== undefined && query.texts.trim().length > 0) {
+    try {
+      texts = parseAssetSelections(query.texts, 'texts');
+    } catch (error) {
+      if (error instanceof QueryError) issues.push(...error.issues);
+      else throw error;
+    }
+  }
+
   if ((query.mode === 'auto' || query.mode === 'hybrid') && !username) {
     issues.push(`mode=${query.mode} requires the "username" parameter`);
   }
@@ -204,6 +284,8 @@ export function parseQuery(raw: Record<string, unknown>): ParsedQuery {
     mode: query.mode,
     username,
     skills,
+    ...(icons ? { icons } : {}),
+    ...(texts ? { texts } : {}),
     theme: query.theme,
     scheme: query.scheme,
     shape: query.shape,

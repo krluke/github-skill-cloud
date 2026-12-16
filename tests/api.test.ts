@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createMemoryCache } from '../src/adapters/cache.js';
 import { createNodeFontProvider } from '../src/adapters/font-node.js';
 import { ERROR_CACHE_CONTROL, SVG_CACHE_CONTROL, createApp, type AppOptions } from '../src/app.js';
+import { parseDeviconSvg, type DeviconAssetProvider } from '../src/devicon.js';
 
 const fonts = createNodeFontProvider();
 
@@ -69,6 +70,38 @@ function fakeGraphQL(
 
 function fillColors(svg: string): string[] {
   return [...svg.matchAll(/fill="([^"]+)"/g)].map((match) => match[1]!);
+}
+
+function fakeDeviconProvider() {
+  const assets = new Map([
+    [
+      'react:original',
+      parseDeviconSvg(
+        '<svg viewBox="0 0 128 128"><circle id="atom" cx="64" cy="64" r="11"/></svg>',
+        'react',
+        'original',
+      )!,
+    ],
+    [
+      'react:original-wordmark',
+      parseDeviconSvg(
+        '<svg viewBox="0 0 128 64"><path id="wordmark" d="M0 0h10v10z"/></svg>',
+        'react',
+        'original-wordmark',
+      )!,
+    ],
+    [
+      'typescript:plain',
+      parseDeviconSvg(
+        '<svg viewBox="0 0 128 128"><rect id="ts" width="128" height="128"/></svg>',
+        'typescript',
+        'plain',
+      )!,
+    ],
+  ]);
+  const get = vi.fn(async (slug: string, variant: string) => assets.get(`${slug}:${variant}`) ?? null);
+  const provider: DeviconAssetProvider = { get };
+  return { provider, get };
 }
 
 describe('GET /api and /api/cloud', () => {
@@ -182,6 +215,103 @@ describe('GET /api and /api/cloud', () => {
     );
     expect(normalized.headers.get('x-cache')).toBe('HIT');
     expect(await normalized.text()).toBe(body);
+  });
+
+  it('embeds selected Devicon icons and wordmarks in the SVG', async () => {
+    const { provider, get } = fakeDeviconProvider();
+    const app = makeApp({ devicon: provider });
+    const params = {
+      mode: 'manual',
+      skills: 'React:9,TypeScript:10',
+      icons: 'React:original,TypeScript:plain',
+      texts: 'React:original-wordmark',
+    };
+    const res = await app.request(apiUrl(params));
+    expect(res.status).toBe(200);
+    const svg = await res.text();
+    expect(get).toHaveBeenCalledWith('react', 'original');
+    expect(get).toHaveBeenCalledWith('react', 'original-wordmark');
+    expect(get).toHaveBeenCalledWith('typescript', 'plain');
+    expect(svg).toContain('id="dv-react-original-atom"');
+    expect(svg).toContain('id="dv-react-original-wordmark-wordmark"');
+    expect(svg).toContain('id="dv-typescript-plain-ts"');
+    expect(svg).toContain('<g transform="translate(');
+    // Every placement is artwork, so no outlined text defs are needed.
+    expect(svg).not.toContain('<defs>');
+    expect(svg).not.toContain('<use href="#w');
+
+    // The cache key includes asset selections.
+    const hit = await app.request(apiUrl(params));
+    expect(hit.headers.get('x-cache')).toBe('HIT');
+    expect(await hit.text()).toBe(svg);
+    expect(get).toHaveBeenCalledTimes(3);
+
+    const changed = await app.request(
+      apiUrl({
+        mode: 'manual',
+        skills: 'React:9,TypeScript:10',
+        icons: 'React:default,TypeScript:plain',
+        texts: 'React:original-wordmark',
+      }),
+    );
+    expect(changed.status).toBe(200);
+    expect(changed.headers.get('x-cache')).toBe('MISS');
+    expect(await changed.text()).toContain('id="dv-react-original-atom"');
+    // Default resolved to the same React original icon for the new cache entry.
+    expect(get).toHaveBeenCalledWith('react', 'original');
+  });
+
+  it('renders wordmark-only and icon-plus-default-text combinations', async () => {
+    const { provider, get } = fakeDeviconProvider();
+    const app = makeApp({ devicon: provider });
+
+    const wordmarkOnly = await app.request(
+      apiUrl({ mode: 'manual', skills: 'React:9', texts: 'React:original-wordmark' }),
+    );
+    expect(wordmarkOnly.status).toBe(200);
+    const wordmarkSvg = await wordmarkOnly.text();
+    expect(wordmarkSvg).toContain('id="dv-react-original-wordmark-wordmark"');
+    expect(wordmarkSvg).not.toContain('id="dv-react-original-atom"');
+
+    const iconDefault = await app.request(
+      apiUrl({ mode: 'manual', skills: 'React:9', icons: 'React:default' }),
+    );
+    expect(iconDefault.status).toBe(200);
+    const iconSvg = await iconDefault.text();
+    expect(get).toHaveBeenCalledWith('react', 'original');
+    expect(iconSvg).toContain('id="dv-react-original-atom"');
+    // Icon plus Default text keeps the outlined skill name inside the artwork.
+    expect(iconSvg).toContain('<path d="');
+    expect(iconSvg).not.toContain('<defs>');
+  });
+
+  it('falls back to text when a Devicon asset cannot be loaded and rejects invalid variants', async () => {
+    const fallbackApp = makeApp({
+      devicon: {
+        async get() {
+          return null;
+        },
+      },
+    });
+    const withMissing = await fallbackApp.request(
+      apiUrl({ mode: 'manual', skills: 'React:9', icons: 'React:original' }),
+    );
+    const plain = await fallbackApp.request(apiUrl({ mode: 'manual', skills: 'React:9' }));
+    expect(withMissing.status).toBe(200);
+    expect(await withMissing.text()).toBe(await plain.text());
+
+    const app = makeApp();
+    const badIcon = await app.request(
+      apiUrl({ mode: 'manual', skills: 'React:9', icons: 'React:line' }),
+    );
+    expect(badIcon.status).toBe(400);
+    expect(await badIcon.text()).toContain('has no icon variant');
+
+    const badText = await app.request(
+      apiUrl({ mode: 'manual', skills: 'TypeScript:10', texts: 'TypeScript:original-wordmark' }),
+    );
+    expect(badText.status).toBe(400);
+    expect(await badText.text()).toContain('has no text image variant');
   });
 
   it('returns styled SVG errors with clean headers for invalid queries', async () => {
@@ -470,6 +600,15 @@ describe('preview and routing', () => {
     expect(templateHtml).toContain('<input class="text-toggle" type="checkbox"> Text');
     expect(templateHtml).toContain('<select class="icon-select asset-select" aria-label="Icon image" disabled>');
     expect(templateHtml).toContain('<select class="text-select asset-select" aria-label="Text image" disabled>');
+    // Skill dropdowns cover the full Devicon catalog plus the legacy extra names.
+    const templateSkillSelect = templateHtml.slice(
+      templateHtml.indexOf('<select class="skill-name"'),
+      templateHtml.indexOf('</select>', templateHtml.indexOf('<select class="skill-name"')),
+    );
+    expect(templateSkillSelect.match(/<option value=/g)?.length ?? 0).toBeGreaterThan(650);
+    expect(templateSkillSelect).toContain('<option value="Bash">Bash</option>');
+    expect(templateSkillSelect).toContain('<option value="Firebase">Firebase</option>');
+    expect(templateSkillSelect).toContain('<option value="CI/CD">CI/CD</option>');
     expect(html).toContain("removeAttribute('src')");
     expect(html).toContain('id="random-seed"');
     expect(html).toContain('>Random</button>');
@@ -487,6 +626,10 @@ describe('preview and routing', () => {
     expect(html).toContain("row.querySelector('.icon-select').disabled = !row.querySelector('.icon-toggle').checked");
     expect(html).toContain("row.querySelector('.text-select').disabled = !row.querySelector('.text-toggle').checked");
     expect(html).toContain("target.classList.contains('icon-toggle')");
+    expect(html).toContain('function deviconAssetFor(skillName)');
+    expect(html).toContain("function collectAssets(kind)");
+    expect(html).toContain("params.set('icons', icons)");
+    expect(html).toContain("params.set('texts', texts)");
 
     // Prefilled skill rows expose the matching Devicon variants per skill.
     const assets = await app.request(
@@ -521,6 +664,49 @@ describe('preview and routing', () => {
     // All image selectors start disabled and Default is selected.
     expect(assetsList.match(/class="icon-select[^"]*" aria-label="Icon image" disabled>/g)).toHaveLength(3);
     expect(assetsList.match(/class="text-select[^"]*" aria-label="Text image" disabled>/g)).toHaveLength(3);
+
+    // Prefilled icon/text selections restore checkboxes, enabled selects, and chosen variants.
+    const selected = await app.request(
+      'http://localhost/api/preview?mode=manual&skills=React:9,TypeScript:10' +
+        '&icons=React:original,TypeScript:plain&texts=React:original-wordmark',
+    );
+    const selectedList = skillsListHtml(await selected.text());
+    expect(selectedList.match(/type="checkbox" checked> Icon/g)).toHaveLength(2);
+    expect(selectedList.match(/type="checkbox" checked> Text/g)).toHaveLength(1);
+    expect(selectedList).toContain(
+      '<select class="icon-select asset-select" aria-label="Icon image">' +
+        '<option value="default">Default</option>' +
+        '<option value="original" data-src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.18.0/icons/react/react-original.svg" selected>Original</option>' +
+        '</select>',
+    );
+    expect(selectedList).toContain(
+      '<select class="text-select asset-select" aria-label="Text image">' +
+        '<option value="default">Default</option>' +
+        '<option value="original-wordmark" data-src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.18.0/icons/react/react-original-wordmark.svg" selected>Original Wordmark</option>' +
+        '</select>',
+    );
+    expect(selectedList).toContain(
+      '<select class="icon-select asset-select" aria-label="Icon image">' +
+        '<option value="default">Default</option>' +
+        '<option value="original" data-src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.18.0/icons/typescript/typescript-original.svg">Original</option>' +
+        '<option value="plain" data-src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.18.0/icons/typescript/typescript-plain.svg" selected>Plain</option>' +
+        '</select>',
+    );
+    expect(selectedList).toContain(
+      '<input class="text-toggle" type="checkbox"> Text</label>' +
+        '<select class="text-select asset-select" aria-label="Text image" disabled>' +
+        '<option value="default" selected>Default</option></select>',
+    );
+
+    // A checked Text box with Default remains enabled even without a wordmark.
+    const defaultText = await app.request(
+      'http://localhost/api/preview?mode=manual&skills=TypeScript:10&texts=TypeScript:default',
+    );
+    expect(skillsListHtml(await defaultText.text())).toContain(
+      '<input class="text-toggle" type="checkbox" checked> Text</label>' +
+        '<select class="text-select asset-select" aria-label="Text image">' +
+        '<option value="default" selected>Default</option></select>',
+    );
 
     const prefilled = await app.request(
       'http://localhost/api/preview?mode=auto&username=%22%3E%3Cscript%3Ealert(1)%3C/script%3E&theme=warm-earth&scheme=dark',

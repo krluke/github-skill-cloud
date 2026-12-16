@@ -21,10 +21,17 @@ import {
 } from './github/client.js';
 import {
   DEVICON_ICON_BASE_URL,
+  PREVIEW_SKILL_NAMES,
+  createFetchDeviconAssetProvider,
   deviconClientData,
+  getDeviconAssets,
   iconChoices,
+  resolveDeviconAssetRequest,
   textChoices,
+  type DeviconAssetMap,
+  type DeviconAssetProvider,
   type ImageChoice,
+  type LoadedDeviconAsset,
 } from './devicon.js';
 import { renderErrorSvg } from './render/error-svg.js';
 import { escapeXml } from './util.js';
@@ -42,6 +49,8 @@ export interface AppOptions {
   cache?: CacheProvider;
   /** Fixed GitHub client (tests). Otherwise built from env/option tokens. */
   github?: GitHubClient;
+  /** Devicon asset provider (tests). Otherwise fetched from the pinned CDN. */
+  devicon?: DeviconAssetProvider;
   /** Fallback token list when the runtime env does not provide GITHUB_TOKENS. */
   tokens?: string | readonly string[];
   fetchImpl?: typeof fetch;
@@ -109,12 +118,22 @@ function toCloudConfig(query: ParsedQuery): CloudConfig {
   };
 }
 
+function serializeSelections(selections: Record<string, string> | undefined): string {
+  if (!selections) return '';
+  return Object.entries(selections)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, variant]) => `${name}:${variant}`)
+    .join(',');
+}
+
 function canonicalQuery(query: ParsedQuery): string {
   const skills = (query.skills ?? []).map((skill) => `${skill.name}:${skill.level}`).join(',');
   return [
     `mode=${query.mode}`,
     `username=${query.username ?? ''}`,
     `skills=${skills}`,
+    `icons=${serializeSelections(query.icons)}`,
+    `texts=${serializeSelections(query.texts)}`,
     `theme=${query.theme}`,
     `scheme=${query.scheme}`,
     `shape=${query.shape}`,
@@ -166,83 +185,81 @@ function parseRawRepos(text: string): RawRepo[] | null {
   }
 }
 
+function selectionForSkill(
+  selections: Record<string, string> | undefined,
+  skillName: string,
+): string | undefined {
+  if (!selections) return undefined;
+  const key = skillName.trim().toLowerCase();
+  if (key in selections) return selections[key];
+  const asset = getDeviconAssets(skillName);
+  if (!asset) return undefined;
+  for (const [name, variant] of Object.entries(selections)) {
+    if (getDeviconAssets(name)?.slug === asset.slug) return variant;
+  }
+  return undefined;
+}
+
+function applyQueryAssets(skills: readonly CloudSkill[], query: ParsedQuery): CloudSkill[] {
+  if (!query.icons && !query.texts) return [...skills];
+  return skills.map((skill) => {
+    const icon = selectionForSkill(query.icons, skill.name);
+    const text = selectionForSkill(query.texts, skill.name);
+    if (icon === undefined && text === undefined) return skill;
+    return {
+      ...skill,
+      ...(icon !== undefined ? { icon } : {}),
+      ...(text !== undefined ? { text } : {}),
+    };
+  });
+}
+
+async function loadDeviconAssets(
+  skills: readonly CloudSkill[],
+  provider: DeviconAssetProvider,
+): Promise<DeviconAssetMap> {
+  const requests = new Map<string, { slug: string; variant: string }>();
+  for (const skill of skills) {
+    if (skill.icon !== undefined) {
+      const request = resolveDeviconAssetRequest(skill.name, 'icons', skill.icon);
+      if (request) requests.set(request.key, { slug: request.slug, variant: request.variant });
+    }
+    if (skill.text !== undefined) {
+      const request = resolveDeviconAssetRequest(skill.name, 'texts', skill.text);
+      if (request) requests.set(request.key, { slug: request.slug, variant: request.variant });
+    }
+  }
+  if (requests.size === 0) return new Map();
+  const loaded = await Promise.all(
+    [...requests.entries()].map(async ([key, request]) => {
+      try {
+        return [key, await provider.get(request.slug, request.variant)] as const;
+      } catch {
+        return [key, null] as const;
+      }
+    }),
+  );
+  const assets = new Map<string, LoadedDeviconAsset>();
+  for (const [key, asset] of loaded) {
+    if (asset) assets.set(key, asset);
+  }
+  return assets;
+}
+
 interface PreviewSkillRow {
   name: string;
   level: string;
+  /** Present (even as "default") when the Icon checkbox is enabled. */
+  icon?: string;
+  /** Present (even as "default") when the Text checkbox is enabled. */
+  text?: string;
 }
 
-/** Common skills offered by the preview dropdowns; custom URL values are added too. */
-const PREVIEW_SKILL_NAMES = [
-  'Angular',
-  'Ansible',
-  'AWS',
-  'Azure',
-  'Bun',
-  'C',
-  'C#',
-  'C++',
-  'CI/CD',
-  'CSS',
-  'Dart',
-  'Deno',
-  'Django',
-  'Docker',
-  'Elixir',
-  'Express',
-  'FastAPI',
-  'Flask',
-  'Flutter',
-  'GCP',
-  'Git',
-  'GitHub Actions',
-  'Go',
-  'GraphQL',
-  'HTML',
-  'Java',
-  'JavaScript',
-  'Jest',
-  'Kafka',
-  'Kotlin',
-  'Kubernetes',
-  'Linux',
-  'Machine Learning',
-  'MongoDB',
-  'MySQL',
-  'NestJS',
-  'Next.js',
-  'Nginx',
-  'Node.js',
-  'PHP',
-  'Playwright',
-  'PostgreSQL',
-  'Prisma',
-  'PyTorch',
-  'Python',
-  'RabbitMQ',
-  'React',
-  'React Native',
-  'Redis',
-  'REST',
-  'Ruby',
-  'Rust',
-  'Scala',
-  'Spring Boot',
-  'SQLite',
-  'Svelte',
-  'Swift',
-  'Tailwind CSS',
-  'TensorFlow',
-  'Terraform',
-  'TypeScript',
-  'Vite',
-  'Vue',
-  'Webpack',
-];
-
 function skillNameOptions(selected: string): string {
-  const names = PREVIEW_SKILL_NAMES.includes(selected)
-    ? PREVIEW_SKILL_NAMES
-    : [...PREVIEW_SKILL_NAMES, selected].sort((a, b) => a.localeCompare(b));
+  const names =
+    selected === '' || PREVIEW_SKILL_NAMES.includes(selected)
+      ? PREVIEW_SKILL_NAMES
+      : [...PREVIEW_SKILL_NAMES, selected].sort((a, b) => a.localeCompare(b));
   const placeholder = `<option value=""${selected === '' ? ' selected' : ''}>Select skill</option>`;
   const options = names
     .filter((name) => name !== '')
@@ -263,10 +280,16 @@ function skillLevelOptions(selected: string): string {
     .join('');
 }
 
-function imageChoiceOptions(choices: readonly ImageChoice[]): string {
+function imageChoiceOptions(
+  choices: readonly ImageChoice[],
+  selectedValue = 'default',
+): string {
+  const active = choices.some((choice) => choice.value === selectedValue)
+    ? selectedValue
+    : 'default';
   return choices
     .map((choice) => {
-      const selected = choice.value === 'default' ? ' selected' : '';
+      const selected = choice.value === active ? ' selected' : '';
       const src = choice.src ? ` data-src="${escapeXml(choice.src)}"` : '';
       return (
         `<option value="${escapeXml(choice.value)}"${src}${selected}>` +
@@ -283,8 +306,39 @@ function jsonForScript(value: unknown): string {
     .replace(/&/g, '\\u0026');
 }
 
+function previewAssetSelections(raw: string): Map<string, string> {
+  const selections = new Map<string, string>();
+  for (const entry of raw.split(',')) {
+    const trimmed = entry.trim();
+    if (!trimmed) continue;
+    const separator = trimmed.lastIndexOf(':');
+    if (separator <= 0 || separator === trimmed.length - 1) continue;
+    const name = trimmed.slice(0, separator).trim();
+    const variant = trimmed.slice(separator + 1).trim().toLowerCase();
+    if (!name || !variant) continue;
+    const key = name.toLowerCase();
+    if (!selections.has(key)) selections.set(key, variant);
+    const asset = getDeviconAssets(name);
+    if (asset && !selections.has(asset.slug)) selections.set(asset.slug, variant);
+  }
+  return selections;
+}
+
+function previewAssetFor(selections: Map<string, string>, skillName: string): string | undefined {
+  if (selections.size === 0 || !skillName) return undefined;
+  const key = skillName.trim().toLowerCase();
+  if (selections.has(key)) return selections.get(key);
+  const asset = getDeviconAssets(skillName);
+  if (asset && selections.has(asset.slug)) return selections.get(asset.slug);
+  return undefined;
+}
+
 /** Parse prefilled skills tolerantly so the playground can still load invalid URLs. */
-function previewSkillRows(raw: string): PreviewSkillRow[] {
+function previewSkillRows(
+  raw: string,
+  iconSelections: Map<string, string> = new Map(),
+  textSelections: Map<string, string> = new Map(),
+): PreviewSkillRow[] {
   const rows: PreviewSkillRow[] = [];
   for (const entry of raw.split(',')) {
     const trimmed = entry.trim();
@@ -296,26 +350,35 @@ function previewSkillRows(raw: string): PreviewSkillRow[] {
     const level = /^\d+$/.test(levelText) && Number(levelText) >= 1 && Number(levelText) <= 10
       ? levelText
       : '5';
-    rows.push({ name, level });
+    const icon = previewAssetFor(iconSelections, name);
+    const text = previewAssetFor(textSelections, name);
+    rows.push({
+      name,
+      level,
+      ...(icon !== undefined ? { icon } : {}),
+      ...(text !== undefined ? { text } : {}),
+    });
   }
   return rows;
 }
 
 function previewSkillRowHtml(row: PreviewSkillRow): string {
+  const iconChecked = row.icon !== undefined;
+  const textChecked = row.text !== undefined;
   return (
     `<div class="skill-row">` +
     `<button class="remove-skill" type="button" title="Remove skill" aria-label="Remove skill">X</button>` +
     `<select class="skill-name" aria-label="Skill name">${skillNameOptions(row.name)}</select>` +
     `<select class="skill-level" aria-label="Skill level">${skillLevelOptions(row.level)}</select>` +
     `<div class="asset-field">` +
-    `<label class="asset-toggle"><input class="icon-toggle" type="checkbox"> Icon</label>` +
-    `<select class="icon-select asset-select" aria-label="Icon image" disabled>` +
-    `${imageChoiceOptions(iconChoices(row.name))}</select>` +
+    `<label class="asset-toggle"><input class="icon-toggle" type="checkbox"${iconChecked ? ' checked' : ''}> Icon</label>` +
+    `<select class="icon-select asset-select" aria-label="Icon image"${iconChecked ? '' : ' disabled'}>` +
+    `${imageChoiceOptions(iconChoices(row.name), row.icon)}</select>` +
     `</div>` +
     `<div class="asset-field">` +
-    `<label class="asset-toggle"><input class="text-toggle" type="checkbox"> Text</label>` +
-    `<select class="text-select asset-select" aria-label="Text image" disabled>` +
-    `${imageChoiceOptions(textChoices(row.name))}</select>` +
+    `<label class="asset-toggle"><input class="text-toggle" type="checkbox"${textChecked ? ' checked' : ''}> Text</label>` +
+    `<select class="text-select asset-select" aria-label="Text image"${textChecked ? '' : ' disabled'}>` +
+    `${imageChoiceOptions(textChoices(row.name), row.text)}</select>` +
     `</div>` +
     `</div>`
   );
@@ -328,7 +391,9 @@ function previewHtml(requestUrl: string): string {
   const get = (key: string, fallback: string): string => params.get(key) ?? fallback;
   const mode = hasParams ? get('mode', 'auto') : 'manual';
   const skills = get('skills', '');
-  const skillRows = previewSkillRows(skills);
+  const iconSelections = previewAssetSelections(get('icons', ''));
+  const textSelections = previewAssetSelections(get('texts', ''));
+  const skillRows = previewSkillRows(skills, iconSelections, textSelections);
   if (skillRows.length === 0) skillRows.push({ name: '', level: '5' });
   const skillRowsHtml = skillRows.map(previewSkillRowHtml).join('\n          ');
   const username = get('username', '');
@@ -485,6 +550,10 @@ function previewHtml(requestUrl: string): string {
     if (mode !== 'auto') {
       var skills = collectSkills();
       if (skills) params.set('skills', skills);
+      var icons = collectAssets('icon');
+      if (icons) params.set('icons', icons);
+      var texts = collectAssets('text');
+      if (texts) params.set('texts', texts);
     }
     params.set('theme', document.getElementById('theme').value);
     params.set('scheme', document.getElementById('scheme').value);
@@ -511,15 +580,32 @@ function previewHtml(requestUrl: string): string {
     });
     return parts.join(',');
   }
+  function collectAssets(kind) {
+    var parts = [];
+    skillsList.querySelectorAll('.skill-row').forEach(function (row) {
+      var name = row.querySelector('.skill-name').value.trim();
+      if (!name) return;
+      var toggle = row.querySelector(kind === 'icon' ? '.icon-toggle' : '.text-toggle');
+      if (!toggle.checked) return;
+      var select = row.querySelector(kind === 'icon' ? '.icon-select' : '.text-select');
+      parts.push(name + ':' + (select.value || 'default'));
+    });
+    return parts.join(',');
+  }
   function assetLabel(value) {
     if (value === 'default') return 'Default';
     return value.split('-').map(function (part) {
       return part ? part.charAt(0).toUpperCase() + part.slice(1) : part;
     }).join(' ');
   }
+  function deviconAssetFor(skillName) {
+    var raw = skillName.trim().toLowerCase();
+    if (!raw) return null;
+    return DEVICON_ASSETS[raw] || DEVICON_ASSETS[raw.replace(/[^a-z0-9+#]/g, '')] || null;
+  }
   function setAssetOptions(select, kind, skillName) {
     var previous = select.value || 'default';
-    var asset = DEVICON_ASSETS[skillName.trim().toLowerCase()] || null;
+    var asset = deviconAssetFor(skillName);
     var variants = asset ? (kind === 'icon' ? asset.icons : asset.texts) : [];
     var choices = ['default'].concat(variants);
     select.innerHTML = '';
@@ -642,6 +728,8 @@ export function createApp(options: AppOptions): Hono<{ Bindings: AppEnv }> {
       ? parseTokens(options.tokens)
       : [...(options.tokens ?? [])];
   const clients = new Map<string, GitHubClient>();
+  const deviconProvider =
+    options.devicon ?? createFetchDeviconAssetProvider({ fetchImpl: options.fetchImpl });
 
   const resolveClient = (env: AppEnv | undefined): GitHubClient => {
     if (options.github) return options.github;
@@ -745,12 +833,15 @@ export function createApp(options: AppOptions): Hono<{ Bindings: AppEnv }> {
 
     let svg: string;
     try {
+      const skillsWithAssets = applyQueryAssets(skills, query);
+      const assets = await loadDeviconAssets(skillsWithAssets, deviconProvider);
       const rendered = renderScheme({
-        skills,
+        skills: skillsWithAssets,
         config: toCloudConfig(query),
         scheme: query.scheme,
         seed: query.seed,
         fonts: options.fonts,
+        assets,
       });
       svg = rendered.svg;
     } catch (error) {

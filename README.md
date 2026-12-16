@@ -86,6 +86,8 @@ Cache-Control: public, max-age=14400, s-maxage=14400, stale-while-revalidate=864
 | --- | --- | --- |
 | `username` | — | GitHub username. Required for `auto` and `hybrid` modes. |
 | `skills` | — | Manual skill list as `Name:Level` pairs, e.g. `TypeScript:10,React:9,Docker:7`. |
+| `icons` | — | Per-skill Devicon icon variants as `Name:Variant` pairs, e.g. `React:original,TypeScript:plain`. `default` uses the skill's first Devicon icon variant. |
+| `texts` | — | Per-skill Devicon wordmark variants as `Name:Variant` pairs, e.g. `React:original-wordmark`. `default` keeps the font-rendered skill name. |
 | `mode` | `auto` | `auto` (GitHub only), `manual` (`skills` only), or `hybrid` (GitHub + `skills` overrides). |
 | `theme` | `coral-navy` | `coral-navy`, `warm-earth`, `github-modern`, `ocean-teal`, or `monochrome`. |
 | `scheme` | `light` | `light` or `dark`. |
@@ -124,7 +126,7 @@ Returns JSON with runtime info, uptime, and the last-known GitHub quota:
 
 ### `GET /api/preview`
 
-A self-contained HTML playground for testing parameters and copying a `<picture>` / Markdown snippet. Skills are edited as skill boxes with an `X` remove button, skill name and level dropdowns, and **Icon** / **Text** checkboxes paired with image variant selectors populated from the [Devicon](https://devicon.dev/) icon set (`v2.18.0`). Each image selector defaults to **Default** and stays disabled and grayed out until its checkbox is enabled; skills without a Devicon wordmark only offer **Default** in the Text selector. Use the `+` button to add a skill box, and the Seed field's **Random** button to explore layouts.
+A self-contained HTML playground for testing parameters and copying a `<picture>` / Markdown snippet. Skills are edited as skill boxes with an `X` remove button, skill name and level dropdowns, and **Icon** / **Text** checkboxes paired with image variant selectors populated from the [Devicon](https://devicon.dev/) icon set (`v2.18.0`). The skill name dropdown covers the full Devicon catalog (plus a few legacy labels such as `CI/CD`, `Machine Learning`, and `REST`) and accepts any custom skill in a URL. Each image selector defaults to **Default** and stays disabled and grayed out until its checkbox is enabled; skills without a Devicon wordmark only offer **Default** in the Text selector. Checked selections are serialized as `icons` / `texts` query parameters, preloaded when opening a preview URL, and rendered by the API as embedded Devicon SVG artwork (theme palette still applies to default text names). Use the `+` button to add a skill box, and the Seed field's **Random** button to explore layouts.
 
 ## How It Works
 
@@ -144,6 +146,7 @@ A single GraphQL query fetches up to 100 owned repositories (newest first) with 
 - Words are sorted largest-first and packed with a canvas-free Axis-Aligned Bounding Box (AABB) spiral packer using a spatial hash grid; words at level ≥ 8 prefer horizontal orientation, lower levels use a 65:35 horizontal bias.
 - Boundaries are enforced with a rectangle or ellipse mask with 16px padding; placed words keep a tight 2px gutter. Each skill is rendered exactly once—no duplicate or echo words are generated. If a skill does not fit at its computed size, it gets a single smaller fallback placement (11–16px) inside a compact halo around the primary cluster. The finished cloud is centered on the canvas, leaving intentional margins instead of forcing full-width coverage.
 - Glyphs are parsed from bundled WOFF fonts once per isolate, cached by `(font, word)`, and emitted once as reusable `<path>` definitions referenced with `<use>`. Output is deterministic for a given query and seed.
+- Selected Devicon icons and wordmarks are fetched from the pinned `v2.18.0` jsDelivr CDN, stripped of scripts/event handlers, id/class namespaced to avoid collisions, and embedded inline so the returned SVG stays self-contained. Icon + Default text renders the icon next to the outlined skill name; missing CDN assets fall back to the plain text rendering.
 - Palettes are checked by the test suite for WCAG contrast against `#ffffff` (light) and `#0d1117` (dark); muted palette entries were lightness-adjusted in the same hue where needed for AA compliance.
 
 ## Environment Variables
@@ -194,7 +197,8 @@ github-skill-cloud/
 ├── src/
 │   ├── app.ts                     # Hono app, routes, validation, caching, fallback SVGs
 │   ├── core.ts                    # Runtime-agnostic packing + rendering pipeline
-│   ├── devicon.ts                 # Devicon variant metadata for preview icon/text selectors
+│   ├── devicon.ts                 # Devicon catalog lookup, SVG parsing, and CDN asset provider
+│   ├── devicon-data.ts            # Generated Devicon v2.18.0 variant metadata
 │   ├── entrypoints/
 │   │   ├── worker.ts              # Cloudflare Workers entrypoint (bundled fonts)
 │   │   └── node.ts                # Docker / Node.js entrypoint

@@ -1,16 +1,37 @@
-import type { FontKey, FontProvider } from './adapters/font.js';
+import type { FontKey, FontProvider, GlyphInfo } from './adapters/font.js';
 import { THEMES, type ThemeName } from './config/themes.js';
-import { packSkills, type PackResult, type Shape, type UnplacedWord, type WordInput } from './layout/packer.js';
+import {
+  resolveDeviconAssetRequest,
+  type DeviconAssetMap,
+} from './devicon.js';
+import {
+  packSkills,
+  type ArtworkItem,
+  type PackResult,
+  type Shape,
+  type UnplacedWord,
+  type WordArtwork,
+  type WordInput,
+} from './layout/packer.js';
 import { renderSvg, type OutputMode } from './render/svg-builder.js';
+import { round } from './util.js';
 
 export const DEFAULT_SEED = 42;
 export const MAX_SEED = 0xffffffff;
+/** Visual height of a Devicon icon/wordmark relative to REFERENCE_SIZE. */
+export const ASSET_REFERENCE_HEIGHT = 96;
+/** Gap between an icon and its accompanying text image/label at REFERENCE_SIZE. */
+export const ASSET_REFERENCE_GAP = 12;
 
 export type Scheme = 'light' | 'dark';
 
 export interface CloudSkill {
   name: string;
   level: number;
+  /** Selected Devicon icon variant when the preview's Icon checkbox is enabled. */
+  icon?: string;
+  /** Selected Devicon wordmark variant when the preview's Text checkbox is enabled. */
+  text?: string;
 }
 
 export interface CloudConfig {
@@ -45,6 +66,8 @@ export interface RenderSchemeOptions {
   scheme: Scheme;
   seed?: number;
   fonts: FontProvider;
+  /** Preloaded Devicon assets keyed by `slug:variant`. */
+  assets?: DeviconAssetMap;
   title?: string;
   description?: string;
 }
@@ -74,6 +97,88 @@ export function describeSkills(skills: readonly CloudSkill[]): string {
   return `Word cloud of ${skills.length} skills: ${names}`;
 }
 
+function buildSkillVisual(
+  skill: CloudSkill,
+  font: FontKey,
+  fonts: FontProvider,
+  assets: DeviconAssetMap | undefined,
+): { glyph: GlyphInfo; artwork?: WordArtwork } {
+  const textGlyph = fonts.glyphFor(font, skill.name);
+  const iconRequest =
+    skill.icon !== undefined
+      ? resolveDeviconAssetRequest(skill.name, 'icons', skill.icon)
+      : null;
+  const textRequest =
+    skill.text !== undefined
+      ? resolveDeviconAssetRequest(skill.name, 'texts', skill.text)
+      : null;
+  const iconAsset = iconRequest ? assets?.get(iconRequest.key) ?? null : null;
+  const wordmarkAsset = textRequest ? assets?.get(textRequest.key) ?? null : null;
+
+  if (!iconAsset && !wordmarkAsset) return { glyph: textGlyph };
+
+  const assetHeight = ASSET_REFERENCE_HEIGHT;
+  let wordItem: ArtworkItem;
+  if (wordmarkAsset) {
+    const width = round(assetHeight * wordmarkAsset.aspectRatio, 2);
+    wordItem = {
+      kind: 'image',
+      asset: wordmarkAsset,
+      x: 0,
+      y: 0,
+      width,
+      height: assetHeight,
+    };
+  } else {
+    wordItem = {
+      kind: 'text',
+      text: skill.name,
+      font,
+      glyph: textGlyph,
+      x: 0,
+      y: 0,
+      width: textGlyph.width,
+      height: textGlyph.height,
+    };
+  }
+
+  if (!iconAsset) {
+    const glyph: GlyphInfo = {
+      width: wordItem.width,
+      height: wordItem.height,
+      baseline: wordItem.height,
+      pathData: '',
+    };
+    return { glyph, artwork: { items: [wordItem] } };
+  }
+
+  const iconHeight = assetHeight;
+  const iconWidth = round(assetHeight * iconAsset.aspectRatio, 2);
+  const totalHeight = round(Math.max(iconHeight, wordItem.height), 2);
+  const iconItem: ArtworkItem = {
+    kind: 'image',
+    asset: iconAsset,
+    x: 0,
+    y: round((totalHeight - iconHeight) / 2, 2),
+    width: iconWidth,
+    height: iconHeight,
+  };
+  wordItem.x = round(iconWidth + ASSET_REFERENCE_GAP, 2);
+  wordItem.y = round((totalHeight - wordItem.height) / 2, 2);
+  const totalWidth = round(wordItem.x + wordItem.width, 2);
+  const baseline =
+    wordItem.kind === 'text'
+      ? round(wordItem.y + wordItem.glyph.baseline, 2)
+      : totalHeight;
+  const glyph: GlyphInfo = {
+    width: totalWidth,
+    height: totalHeight,
+    baseline,
+    pathData: '',
+  };
+  return { glyph, artwork: { items: [iconItem, wordItem] } };
+}
+
 /**
  * Pack once and render a single color scheme. Runtime-agnostic: fonts are
  * supplied by the caller, so the same module runs in Node, Bun, and Workers.
@@ -84,11 +189,13 @@ export function renderScheme(options: RenderSchemeOptions): SchemeRenderResult {
 
   const words: WordInput[] = skills.map((skill) => {
     const font = resolveFontForSkill(config.font, skill.level);
+    const visual = buildSkillVisual(skill, font, fonts, options.assets);
     return {
       text: skill.name,
       level: skill.level,
       font,
-      glyph: fonts.glyphFor(font, skill.name),
+      glyph: visual.glyph,
+      ...(visual.artwork ? { artwork: visual.artwork } : {}),
     };
   });
 

@@ -123,6 +123,42 @@ describe('API query parsing', () => {
     expect(() => parseQuery({ mode: 'manual', skills: 'A:1', topics: 'maybe' })).toThrow(/topics/);
   });
 
+  it('parses per-skill icon and text-image selections', () => {
+    const query = parseQuery({
+      mode: 'manual',
+      skills: 'React:9,TypeScript:10,AWS:6',
+      icons: 'React:original,TypeScript:plain,AWS:default',
+      texts: 'React:original-wordmark,AWS:default',
+    });
+    expect(query.icons).toEqual({
+      react: 'original',
+      typescript: 'plain',
+      aws: 'default',
+    });
+    expect(query.texts).toEqual({
+      react: 'original-wordmark',
+      aws: 'default',
+    });
+  });
+
+  it('rejects unavailable or malformed asset selections', () => {
+    expect(() =>
+      parseQuery({ mode: 'manual', skills: 'React:9', icons: 'React:line' }),
+    ).toThrow(/has no icon variant "line"/);
+    expect(() =>
+      parseQuery({ mode: 'manual', skills: 'TypeScript:10', texts: 'TypeScript:original-wordmark' }),
+    ).toThrow(/has no text image variant "original-wordmark"/);
+    expect(() =>
+      parseQuery({ mode: 'manual', skills: 'React:9', icons: 'React' }),
+    ).toThrow(/Name:Variant/);
+    expect(() =>
+      parseQuery({ mode: 'manual', skills: 'React:9', icons: 'React:original,react:original' }),
+    ).toThrow(/duplicate skill name "react"/);
+    expect(() =>
+      parseQuery({ mode: 'manual', skills: 'React:9', texts: 'React:original-wordmark,Bad:wordmark' }),
+    ).toThrow(/Bad/);
+  });
+
   it('extracts query params with first-value-wins semantics', () => {
     const params = new URLSearchParams('theme=monochrome&theme=warm-earth&mode=manual');
     expect(searchParamsToObject(params)).toEqual({ theme: 'monochrome', mode: 'manual' });

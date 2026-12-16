@@ -1,4 +1,5 @@
 import type { FontKey, GlyphInfo } from '../adapters/font.js';
+import type { LoadedDeviconAsset } from '../devicon.js';
 import { round } from '../util.js';
 import { mulberry32, type Rng } from './prng.js';
 import {
@@ -11,11 +12,41 @@ import {
 
 export type Shape = 'rectangle' | 'ellipse';
 
+export interface ArtworkTextItem {
+  kind: 'text';
+  text: string;
+  font: FontKey;
+  glyph: GlyphInfo;
+  /** Top-left position and size in REFERENCE_SIZE coordinates. */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface ArtworkImageItem {
+  kind: 'image';
+  asset: LoadedDeviconAsset;
+  /** Top-left position and size in REFERENCE_SIZE coordinates. */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export type ArtworkItem = ArtworkTextItem | ArtworkImageItem;
+
+/** Composite visual for a skill that combines a skill name/wordmark with an icon. */
+export interface WordArtwork {
+  items: ArtworkItem[];
+}
+
 export interface WordInput {
   text: string;
   level: number;
   font: FontKey;
   glyph: GlyphInfo;
+  artwork?: WordArtwork;
 }
 
 export interface PackOptions {
@@ -43,6 +74,8 @@ export interface Placement {
   angle: 0 | 90 | -90;
   /** Palette slot 0..3. */
   colorSlot: number;
+  /** Optional composite icon/wordmark artwork replacing the plain glyph. */
+  artwork?: WordArtwork;
 }
 
 export interface UnplacedWord {
@@ -480,6 +513,7 @@ export function packSkills(words: readonly WordInput[], options: PackOptions): P
       height: unrotatedH,
       angle,
       colorSlot,
+      ...(word.artwork ? { artwork: word.artwork } : {}),
     });
   };
 

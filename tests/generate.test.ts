@@ -8,6 +8,9 @@ import {
   resolveFontForSkill,
   type CloudResult,
 } from '../src/index.js';
+import { createNodeFontProvider } from '../src/adapters/font-node.js';
+import { renderScheme } from '../src/core.js';
+import { parseDeviconSvg, type LoadedDeviconAsset } from '../src/devicon.js';
 
 const doc = loadConfigFile(fileURLToPath(new URL('../skills.yml', import.meta.url)));
 
@@ -150,6 +153,85 @@ describe('generateCloud', () => {
   it('explains missing glyph coverage instead of emitting empty boxes', () => {
     const cjk = parseConfigText('skills:\n  - name: "開発"\n    level: 5\n', 'cjk.yml');
     expect(() => generateCloud(cjk)).toThrow(/does not cover/);
+  });
+
+  it('renders Devicon artwork in path and text output modes', () => {
+    const assets = new Map<string, LoadedDeviconAsset>([
+      [
+        'react:original',
+        parseDeviconSvg(
+          '<svg viewBox="0 0 128 128"><circle id="atom" cx="64" cy="64" r="11"/></svg>',
+          'react',
+          'original',
+        )!,
+      ],
+      [
+        'react:original-wordmark',
+        parseDeviconSvg(
+          '<svg viewBox="0 0 128 64"><path d="M0 0h10v10z"/></svg>',
+          'react',
+          'original-wordmark',
+        )!,
+      ],
+      [
+        'typescript:original',
+        parseDeviconSvg(
+          '<svg viewBox="0 0 128 128"><rect id="ts" width="128" height="128"/></svg>',
+          'typescript',
+          'original',
+        )!,
+      ],
+    ]);
+    const fonts = createNodeFontProvider();
+    const skills = [
+      { name: 'React', level: 9, icon: 'original', text: 'original-wordmark' },
+      { name: 'TypeScript', level: 8, icon: 'default' },
+      { name: 'Node.js', level: 7 },
+    ];
+
+    const path = renderScheme({
+      skills,
+      config: {
+        width: 600,
+        height: 300,
+        theme: 'coral-navy',
+        shape: 'rectangle',
+        font: 'condensed',
+        fillGaps: false,
+        outputMode: 'path',
+      },
+      scheme: 'light',
+      fonts,
+      assets,
+    });
+    expect(path.stats.placedCount).toBe(3);
+    expect(path.svg).toContain('id="dv-react-original-atom"');
+    expect(path.svg).toContain('id="dv-typescript-original-ts"');
+    // Only the plain-text Node.js skill uses a reusable outlined glyph.
+    expect(path.svg.match(/<path id="w\d+"/g)).toHaveLength(1);
+    expect(path.svg.match(/<use href="#w\d+"/g)).toHaveLength(1);
+
+    const text = renderScheme({
+      skills,
+      config: {
+        width: 600,
+        height: 300,
+        theme: 'coral-navy',
+        shape: 'rectangle',
+        font: 'condensed',
+        fillGaps: false,
+        outputMode: 'text',
+      },
+      scheme: 'light',
+      fonts,
+      assets,
+    });
+    // Icon + Default text keeps the skill name as an SVG <text> next to the icon.
+    expect(text.svg).toContain('>TypeScript</text>');
+    expect(text.svg).toContain('>Node.js</text>');
+    expect(text.svg).toContain('id="dv-react-original-atom"');
+    // Wordmark replaces the React text label entirely.
+    expect(text.svg).not.toContain('>React</text>');
   });
 
   it('rejects invalid seeds', () => {
