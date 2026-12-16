@@ -451,6 +451,25 @@ describe('preview and routing', () => {
     expect(list).not.toContain('<option value="10" selected>10</option>');
     expect(list).toContain('<option value="5" selected>5</option>');
     expect(list).toContain('<option value="1">1</option>');
+    // Every skill box has Icon and Text checkboxes and image selectors.
+    expect(list.match(/class="asset-field"/g)).toHaveLength(2);
+    expect(list).toContain('<input class="icon-toggle" type="checkbox"> Icon');
+    expect(list).toContain('<input class="text-toggle" type="checkbox"> Text');
+    expect(list).toContain(
+      '<select class="icon-select asset-select" aria-label="Icon image" disabled>' +
+        '<option value="default" selected>Default</option></select>',
+    );
+    expect(list).toContain(
+      '<select class="text-select asset-select" aria-label="Text image" disabled>' +
+        '<option value="default" selected>Default</option></select>',
+    );
+    expect(list).not.toContain('checked>');
+    // The template row carries the same blank controls for newly added skills.
+    const templateHtml = html.slice(html.indexOf('<template id="skill-row-template"'));
+    expect(templateHtml).toContain('<input class="icon-toggle" type="checkbox"> Icon');
+    expect(templateHtml).toContain('<input class="text-toggle" type="checkbox"> Text');
+    expect(templateHtml).toContain('<select class="icon-select asset-select" aria-label="Icon image" disabled>');
+    expect(templateHtml).toContain('<select class="text-select asset-select" aria-label="Text image" disabled>');
     expect(html).toContain("removeAttribute('src')");
     expect(html).toContain('id="random-seed"');
     expect(html).toContain('>Random</button>');
@@ -458,8 +477,50 @@ describe('preview and routing', () => {
     expect(html).toContain("closest('.remove-skill')");
     expect(html).toContain('.remove-skill { padding: 2px 0; line-height: 1.4; background: transparent; border-color: transparent;');
     expect(html).toContain('.remove-skill:hover { background: #eaeef2;');
+    expect(html).toContain('.asset-select:disabled { background: #f6f8fa; color: #8c959f;');
     expect(html).toContain('prefers-color-scheme: dark');
     expect(html).toContain('Copy README snippet');
+    // Client script keeps image options in sync with the selected skill and checkbox state.
+    expect(html).toContain('var DEVICON_ASSETS = ');
+    expect(html).toContain('cdn.jsdelivr.net/gh/devicons/devicon@v2.18.0/icons');
+    expect(html).toContain("setAssetOptions(row.querySelector('.icon-select'), 'icon', skillName)");
+    expect(html).toContain("row.querySelector('.icon-select').disabled = !row.querySelector('.icon-toggle').checked");
+    expect(html).toContain("row.querySelector('.text-select').disabled = !row.querySelector('.text-toggle').checked");
+    expect(html).toContain("target.classList.contains('icon-toggle')");
+
+    // Prefilled skill rows expose the matching Devicon variants per skill.
+    const assets = await app.request(
+      'http://localhost/api/preview?mode=manual&skills=React:9,TypeScript:10,AWS:6',
+    );
+    const assetsHtml = await assets.text();
+    const assetsList = skillsListHtml(assetsHtml);
+    expect(assetsList.match(/class="skill-row"/g)).toHaveLength(3);
+    const iconSelects = [
+      ...assetsList.matchAll(/<select class="icon-select[^"]*"[^>]*>(.*?)<\/select>/g),
+    ].map((match) => match[1]!);
+    const textSelects = [
+      ...assetsList.matchAll(/<select class="text-select[^"]*"[^>]*>(.*?)<\/select>/g),
+    ].map((match) => match[1]!);
+    expect(iconSelects).toHaveLength(3);
+    expect(textSelects).toHaveLength(3);
+    // React: original icon + original wordmark.
+    expect(iconSelects[0]).toContain('<option value="default" selected>Default</option>');
+    expect(iconSelects[0]).toContain(
+      '<option value="original" data-src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.18.0/icons/react/react-original.svg">Original</option>',
+    );
+    expect(textSelects[0]).toContain('<option value="default" selected>Default</option>');
+    expect(textSelects[0]).toContain(
+      '<option value="original-wordmark" data-src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.18.0/icons/react/react-original-wordmark.svg">Original Wordmark</option>',
+    );
+    // TypeScript has icons but no Devicon wordmark/text image.
+    expect(iconSelects[1]).toContain('<option value="original"');
+    expect(textSelects[1]).toBe('<option value="default" selected>Default</option>');
+    // AWS has icons but no Devicon wordmark/text image.
+    expect(iconSelects[2]).toContain('<option value="original"');
+    expect(textSelects[2]).toBe('<option value="default" selected>Default</option>');
+    // All image selectors start disabled and Default is selected.
+    expect(assetsList.match(/class="icon-select[^"]*" aria-label="Icon image" disabled>/g)).toHaveLength(3);
+    expect(assetsList.match(/class="text-select[^"]*" aria-label="Text image" disabled>/g)).toHaveLength(3);
 
     const prefilled = await app.request(
       'http://localhost/api/preview?mode=auto&username=%22%3E%3Cscript%3Ealert(1)%3C/script%3E&theme=warm-earth&scheme=dark',

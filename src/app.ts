@@ -19,6 +19,13 @@ import {
   parseTokens,
   type GitHubClient,
 } from './github/client.js';
+import {
+  DEVICON_ICON_BASE_URL,
+  deviconClientData,
+  iconChoices,
+  textChoices,
+  type ImageChoice,
+} from './devicon.js';
 import { renderErrorSvg } from './render/error-svg.js';
 import { escapeXml } from './util.js';
 
@@ -256,6 +263,26 @@ function skillLevelOptions(selected: string): string {
     .join('');
 }
 
+function imageChoiceOptions(choices: readonly ImageChoice[]): string {
+  return choices
+    .map((choice) => {
+      const selected = choice.value === 'default' ? ' selected' : '';
+      const src = choice.src ? ` data-src="${escapeXml(choice.src)}"` : '';
+      return (
+        `<option value="${escapeXml(choice.value)}"${src}${selected}>` +
+        `${escapeXml(choice.label)}</option>`
+      );
+    })
+    .join('');
+}
+
+function jsonForScript(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026');
+}
+
 /** Parse prefilled skills tolerantly so the playground can still load invalid URLs. */
 function previewSkillRows(raw: string): PreviewSkillRow[] {
   const rows: PreviewSkillRow[] = [];
@@ -280,6 +307,16 @@ function previewSkillRowHtml(row: PreviewSkillRow): string {
     `<button class="remove-skill" type="button" title="Remove skill" aria-label="Remove skill">X</button>` +
     `<select class="skill-name" aria-label="Skill name">${skillNameOptions(row.name)}</select>` +
     `<select class="skill-level" aria-label="Skill level">${skillLevelOptions(row.level)}</select>` +
+    `<div class="asset-field">` +
+    `<label class="asset-toggle"><input class="icon-toggle" type="checkbox"> Icon</label>` +
+    `<select class="icon-select asset-select" aria-label="Icon image" disabled>` +
+    `${imageChoiceOptions(iconChoices(row.name))}</select>` +
+    `</div>` +
+    `<div class="asset-field">` +
+    `<label class="asset-toggle"><input class="text-toggle" type="checkbox"> Text</label>` +
+    `<select class="text-select asset-select" aria-label="Text image" disabled>` +
+    `${imageChoiceOptions(textChoices(row.name))}</select>` +
+    `</div>` +
     `</div>`
   );
 }
@@ -339,9 +376,14 @@ function previewHtml(requestUrl: string): string {
   .field { display: grid; gap: 4px; font-size: 12px; font-weight: 600; }
   .field-head { display: flex; align-items: center; justify-content: space-between; }
   .icon-btn { padding: 2px 9px; line-height: 1.4; background: #f6f8fa; color: #1f2328; border: 1px solid #d0d7de; }
-  .skill-rows { display: grid; gap: 6px; }
-  .skill-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) 58px; gap: 6px; align-items: center; }
+  .skill-rows { display: grid; gap: 8px; }
+  .skill-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) 58px; gap: 6px; align-items: center; padding: 8px; border: 1px solid #eaeef2; border-radius: 8px; }
   .skill-row select { min-width: 0; padding: 6px 4px; }
+  .asset-field { grid-column: 1 / -1; display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 6px; align-items: center; }
+  .asset-toggle { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; }
+  .asset-toggle input { width: auto; margin: 0; }
+  .asset-select { padding: 4px 6px; font-size: 12px; }
+  .asset-select:disabled { background: #f6f8fa; color: #8c959f; cursor: not-allowed; opacity: 0.75; }
   .remove-skill { padding: 2px 0; line-height: 1.4; background: transparent; border-color: transparent; color: #57606a; }
   .remove-skill:hover { background: #eaeef2; color: #1f2328; }
   .seed-row { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
@@ -373,11 +415,7 @@ function previewHtml(requestUrl: string): string {
           ${skillRowsHtml}
         </div>
         <template id="skill-row-template">
-          <div class="skill-row">
-            <button class="remove-skill" type="button" title="Remove skill" aria-label="Remove skill">X</button>
-            <select class="skill-name" aria-label="Skill name">${skillNameOptions('')}</select>
-            <select class="skill-level" aria-label="Skill level">${skillLevelOptions('5')}</select>
-          </div>
+          ${previewSkillRowHtml({ name: '', level: '5' })}
         </template>
       </div>
       <div class="row">
@@ -434,6 +472,8 @@ function previewHtml(requestUrl: string): string {
 <script>
 (function () {
   var base = location.origin + '/api';
+  var DEVICON_BASE = ${JSON.stringify(DEVICON_ICON_BASE_URL)};
+  var DEVICON_ASSETS = ${jsonForScript(deviconClientData())};
   function build() {
     var mode = document.getElementById('mode').value;
     var params = new URLSearchParams();
@@ -471,6 +511,41 @@ function previewHtml(requestUrl: string): string {
     });
     return parts.join(',');
   }
+  function assetLabel(value) {
+    if (value === 'default') return 'Default';
+    return value.split('-').map(function (part) {
+      return part ? part.charAt(0).toUpperCase() + part.slice(1) : part;
+    }).join(' ');
+  }
+  function setAssetOptions(select, kind, skillName) {
+    var previous = select.value || 'default';
+    var asset = DEVICON_ASSETS[skillName.trim().toLowerCase()] || null;
+    var variants = asset ? (kind === 'icon' ? asset.icons : asset.texts) : [];
+    var choices = ['default'].concat(variants);
+    select.innerHTML = '';
+    choices.forEach(function (value) {
+      var option = document.createElement('option');
+      option.value = value;
+      option.textContent = assetLabel(value);
+      if (asset && value !== 'default') {
+        option.setAttribute(
+          'data-src',
+          DEVICON_BASE + '/' + asset.slug + '/' + asset.slug + '-' + value + '.svg'
+        );
+      }
+      select.appendChild(option);
+    });
+    select.value = choices.indexOf(previous) >= 0 ? previous : 'default';
+  }
+  function syncRowAssets(row, resetChoices) {
+    var skillName = row.querySelector('.skill-name').value;
+    if (resetChoices) {
+      setAssetOptions(row.querySelector('.icon-select'), 'icon', skillName);
+      setAssetOptions(row.querySelector('.text-select'), 'text', skillName);
+    }
+    row.querySelector('.icon-select').disabled = !row.querySelector('.icon-toggle').checked;
+    row.querySelector('.text-select').disabled = !row.querySelector('.text-toggle').checked;
+  }
   var rowTemplate = document.getElementById('skill-row-template');
   function addSkillRow() {
     var row = rowTemplate.content.firstElementChild.cloneNode(true);
@@ -507,10 +582,21 @@ function previewHtml(requestUrl: string): string {
       '</picture>\\n\\n' +
       '![GitHub Skill Cloud](' + light + ')';
   }
-  document.querySelectorAll('input:not(.skill-name):not(.skill-level), select:not(.skill-name):not(.skill-level)').forEach(function (el) {
+  document.querySelectorAll('input:not(.skill-name):not(.skill-level):not(.icon-toggle):not(.text-toggle), select:not(.skill-name):not(.skill-level):not(.icon-select):not(.text-select)').forEach(function (el) {
     el.addEventListener(el.type === 'number' || el.type === 'text' || el.tagName === 'INPUT' && !el.type ? 'input' : 'change', update);
   });
-  skillsList.addEventListener('change', update);
+  skillsList.addEventListener('change', function (event) {
+    var target = event.target;
+    var row = target.closest('.skill-row');
+    if (row) {
+      if (target.classList.contains('skill-name')) {
+        syncRowAssets(row, true);
+      } else if (target.classList.contains('icon-toggle') || target.classList.contains('text-toggle')) {
+        syncRowAssets(row, false);
+      }
+    }
+    update();
+  });
   skillsList.addEventListener('click', function (event) {
     var button = event.target.closest('.remove-skill');
     if (!button) return;

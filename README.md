@@ -124,7 +124,7 @@ Returns JSON with runtime info, uptime, and the last-known GitHub quota:
 
 ### `GET /api/preview`
 
-A self-contained HTML playground for testing parameters and copying a `<picture>` / Markdown snippet. Skills are edited as name + level dropdown rows with an `X` button to remove each row (use the `+` button to add a row), and the Seed field has a **Random** button for exploring layouts.
+A self-contained HTML playground for testing parameters and copying a `<picture>` / Markdown snippet. Skills are edited as skill boxes with an `X` remove button, skill name and level dropdowns, and **Icon** / **Text** checkboxes paired with image variant selectors populated from the [Devicon](https://devicon.dev/) icon set (`v2.18.0`). Each image selector defaults to **Default** and stays disabled and grayed out until its checkbox is enabled; skills without a Devicon wordmark only offer **Default** in the Text selector. Use the `+` button to add a skill box, and the Seed field's **Random** button to explore layouts.
 
 ## How It Works
 
@@ -194,6 +194,7 @@ github-skill-cloud/
 ├── src/
 │   ├── app.ts                     # Hono app, routes, validation, caching, fallback SVGs
 │   ├── core.ts                    # Runtime-agnostic packing + rendering pipeline
+│   ├── devicon.ts                 # Devicon variant metadata for preview icon/text selectors
 │   ├── entrypoints/
 │   │   ├── worker.ts              # Cloudflare Workers entrypoint (bundled fonts)
 │   │   └── node.ts                # Docker / Node.js entrypoint
