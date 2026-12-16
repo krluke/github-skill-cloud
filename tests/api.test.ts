@@ -441,6 +441,8 @@ describe('preview and routing', () => {
     expect(html).toContain('>Random</button>');
     expect(html).toContain('getRandomValues');
     expect(html).toContain("closest('.remove-skill')");
+    expect(html).toContain('.remove-skill { padding: 2px 0; line-height: 1.4; background: transparent; border-color: transparent;');
+    expect(html).toContain('.remove-skill:hover { background: #eaeef2;');
     expect(html).toContain('prefers-color-scheme: dark');
     expect(html).toContain('Copy README snippet');
 
