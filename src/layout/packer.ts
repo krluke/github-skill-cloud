@@ -88,6 +88,10 @@ const SPIRAL_PITCH = 2.4;
 const SPIRAL_SPACING = 4.5;
 const SPIRAL_MAX_ANGLE_STEP = 0.55;
 const SPIRAL_MAX_SAMPLES = 120_000;
+// Gap-filler echoes are tiny and numerous; rejection sampling inside the mask
+// avoids rescanning the packed centre on every echo while keeping placement
+// deterministic through the same PRNG.
+const FILLER_SAMPLE_ATTEMPTS = 240;
 
 const GRID_CELL = 48;
 
@@ -239,6 +243,29 @@ function findSpot(
   return null;
 }
 
+/** Uniform rejection sampling within the mask, used for tiny gap fillers. */
+function findRandomSpot(
+  hw: number,
+  hh: number,
+  mask: Mask,
+  grid: BoxGrid,
+  rand: Rng,
+  accept?: (cx: number, cy: number) => boolean,
+): { cx: number; cy: number } | null {
+  for (let attempt = 0; attempt < FILLER_SAMPLE_ATTEMPTS; attempt += 1) {
+    const cx = rand() * mask.width;
+    const cy = rand() * mask.height;
+    if (
+      inMask(mask, cx, cy, hw, hh) &&
+      !grid.collides(cx, cy, hw, hh) &&
+      (!accept || accept(cx, cy))
+    ) {
+      return { cx, cy };
+    }
+  }
+  return null;
+}
+
 function rotatedHalfExtents(
   glyph: GlyphInfo,
   size: number,
@@ -250,6 +277,8 @@ function rotatedHalfExtents(
   return angle === 0 ? { w, h } : { w: h, h: w };
 }
 
+type SpotStrategy = 'spiral' | 'random';
+
 function tryPlace(
   glyph: GlyphInfo,
   sizes: readonly number[],
@@ -258,12 +287,14 @@ function tryPlace(
   grid: BoxGrid,
   rand: Rng,
   accept?: (cx: number, cy: number) => boolean,
+  strategy: SpotStrategy = 'spiral',
 ): Attempt | null {
+  const finder = strategy === 'random' ? findRandomSpot : findSpot;
   for (const size of sizes) {
     for (const angle of angles) {
       const { w, h } = rotatedHalfExtents(glyph, size, angle);
       if (!canFit(mask, w, h)) continue;
-      const spot = findSpot(w / 2, h / 2, mask, grid, rand, accept);
+      const spot = finder(w / 2, h / 2, mask, grid, rand, accept);
       if (spot) return { size, angle, cx: spot.cx, cy: spot.cy };
     }
   }
@@ -406,6 +437,8 @@ export function packSkills(words: readonly WordInput[], options: PackOptions): P
         mask,
         grid,
         rand,
+        undefined,
+        'random',
       );
       if (attempt) {
         commit(word, 'filler', 3, attempt);
@@ -459,6 +492,7 @@ export function packSkills(words: readonly WordInput[], options: PackOptions): P
             grid,
             rand,
             accept,
+            'random',
           );
           if (attempt) {
             commit(word, 'filler', 3, attempt);
