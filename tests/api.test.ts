@@ -429,6 +429,10 @@ describe('preview and routing', () => {
     expect(list.match(/<select class="skill-level"/g)).toHaveLength(5);
     expect(list.match(/class="remove-skill"/g)).toHaveLength(5);
     expect(list.match(/>X<\/button>/g)).toHaveLength(5);
+    // The remove button sits to the left of the skill name select.
+    expect(list).toContain(
+      '>X</button><select class="skill-name" aria-label="Skill name"><option value=""',
+    );
     expect(list).toContain('<option value="TypeScript" selected>TypeScript</option>');
     expect(list).toContain('<option value="PostgreSQL" selected>PostgreSQL</option>');
     expect(list).toContain('<option value="10" selected>10</option>');

@@ -278,8 +278,8 @@ function previewSkillRows(raw: string): PreviewSkillRow[] {
 function previewSkillRowHtml(row: PreviewSkillRow): string {
   return (
     `<div class="skill-row">` +
-    `<select class="skill-name" aria-label="Skill name">${skillNameOptions(row.name)}</select>` +
     `<button class="remove-skill" type="button" title="Remove skill" aria-label="Remove skill">X</button>` +
+    `<select class="skill-name" aria-label="Skill name">${skillNameOptions(row.name)}</select>` +
     `<select class="skill-level" aria-label="Skill level">${skillLevelOptions(row.level)}</select>` +
     `</div>`
   );
@@ -342,7 +342,7 @@ function previewHtml(requestUrl: string): string {
   .field-head { display: flex; align-items: center; justify-content: space-between; }
   .icon-btn { padding: 2px 9px; line-height: 1.4; background: #f6f8fa; color: #1f2328; border: 1px solid #d0d7de; }
   .skill-rows { display: grid; gap: 6px; }
-  .skill-row { display: grid; grid-template-columns: minmax(0, 1fr) 28px 58px; gap: 6px; align-items: center; }
+  .skill-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) 58px; gap: 6px; align-items: center; }
   .skill-row select { min-width: 0; padding: 6px 4px; }
   .remove-skill { padding: 2px 0; line-height: 1.4; background: #f6f8fa; color: #1f2328; border: 1px solid #d0d7de; }
   .seed-row { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
@@ -375,8 +375,8 @@ function previewHtml(requestUrl: string): string {
         </div>
         <template id="skill-row-template">
           <div class="skill-row">
-            <select class="skill-name" aria-label="Skill name">${skillNameOptions('')}</select>
             <button class="remove-skill" type="button" title="Remove skill" aria-label="Remove skill">X</button>
+            <select class="skill-name" aria-label="Skill name">${skillNameOptions('')}</select>
             <select class="skill-level" aria-label="Skill level">${skillLevelOptions('5')}</select>
           </div>
         </template>
