@@ -665,6 +665,9 @@ describe('preview and routing', () => {
     expect(html).toContain('id="skill-row-template"');
     expect(html).toContain('id="skills-status"');
     expect(html).toContain('role="status"');
+    expect(html).toContain('aria-describedby="skills-status"');
+    expect(html).toContain('Manual mode works without a server token');
+    expect(html).toContain('Enter a GitHub username to load detected skills and levels');
     // Skills render as name + level dropdown rows instead of a comma-separated field.
     expect(html).not.toContain('id="skills"');
     // The preview starts with a blank slate: one empty skill row, no defaults.

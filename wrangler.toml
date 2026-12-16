@@ -2,9 +2,12 @@ name = "github-skill-cloud"
 main = "dist/worker.js"
 compatibility_date = "2026-01-01"
 
-# Set GitHub tokens as a secret instead of committing them:
-#   wrangler secret put GITHUB_TOKENS
+# GitHub tokens are server-side secrets. Never commit them or put them in [vars].
+# Local development: copy .dev.vars.example to .dev.vars and set GITHUB_TOKENS.
+# Production: set the encrypted secret with:
+#   npx wrangler secret put GITHUB_TOKENS
 # Multiple tokens may be supplied as a comma-separated list.
+# See docs/github-tokens.md and docs/cloudflare-workers.md for details.
 
 [observability]
 enabled = true

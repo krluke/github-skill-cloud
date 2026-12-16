@@ -93,6 +93,8 @@ describe('GitHub client', () => {
     expect(requests[0]?.body.query).toContain('languages(first: 10');
     expect(requests[0]?.body.query).toContain('repositoryTopics(first: 10');
     expect(requests[0]?.body.query).toContain('ownerAffiliations: OWNER');
+    // Public data only, even if an administrator accidentally grants a broader token scope.
+    expect(requests[0]?.body.query).toContain('privacy: PUBLIC');
 
     expect(repos).toEqual([
       {

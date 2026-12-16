@@ -1,0 +1,6 @@
+# Local Cloudflare Workers secrets for `wrangler dev`.
+# Copy this file to `.dev.vars` and fill in your token; `.dev.vars` is gitignored.
+# Use a Classic PAT with no scopes, or a fine-grained token limited to public
+# repositories (read-only) with no additional permissions.
+# See docs/github-tokens.md for details.
+GITHUB_TOKENS=

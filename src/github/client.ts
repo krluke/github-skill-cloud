@@ -5,7 +5,7 @@ export const GITHUB_GRAPHQL_ENDPOINT = 'https://api.github.com/graphql';
 export const USER_REPOS_QUERY = `
 query UserSkillRepos($login: String!) {
   user(login: $login) {
-    repositories(ownerAffiliations: OWNER, first: 100, orderBy: { field: UPDATED_AT, direction: DESC }) {
+    repositories(ownerAffiliations: OWNER, privacy: PUBLIC, first: 100, orderBy: { field: UPDATED_AT, direction: DESC }) {
       nodes {
         name
         isFork

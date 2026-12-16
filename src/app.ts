@@ -475,7 +475,7 @@ function previewHtml(requestUrl: string): string {
 <main>
   <section class="card">
     <h1>Skill cloud preview</h1>
-    <p style="font-size:13px;color:#57606a;margin:8px 0 14px">Choose parameters, then copy the snippet into your profile README.</p>
+    <p style="font-size:13px;color:#57606a;margin:8px 0 14px">Choose parameters, then copy the snippet into your profile README. Manual mode works without a server token; loading a GitHub username requires GITHUB_TOKENS on the server.</p>
     <div class="fields">
       <label>Mode
         <select id="mode">
@@ -485,9 +485,9 @@ function previewHtml(requestUrl: string): string {
         </select>
       </label>
       <label>GitHub username
-        <input id="username" value="${escapeXml(username)}" placeholder="octocat">
+        <input id="username" value="${escapeXml(username)}" placeholder="octocat" aria-describedby="skills-status">
       </label>
-      <p id="skills-status" class="field-hint" role="status" aria-live="polite"></p>
+      <p id="skills-status" class="field-hint" role="status" aria-live="polite">Enter a GitHub username to load detected skills and levels, or add skills manually.</p>
       <div class="field">
         <div class="field-head">
           <span>Skills</span>

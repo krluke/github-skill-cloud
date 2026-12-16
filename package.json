@@ -5,7 +5,7 @@
   "license": "MIT",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.19.0"
   },
   "bin": {
     "skill-cloud": "./dist/cli.js",
@@ -24,7 +24,8 @@
     "preview": "npm run build && node dist/cli.js --config skills.yml --preview",
     "dev": "tsx watch src/entrypoints/node.ts",
     "start": "node dist/node.js",
-    "dev:worker": "npm run build && npx wrangler dev"
+    "dev:worker": "npm run build && wrangler dev",
+    "deploy:worker": "npm run build && wrangler deploy"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.13",
@@ -40,6 +41,7 @@
     "tsup": "^8.3.5",
     "tsx": "^4.23.16",
     "typescript": "^5.7.2",
-    "vitest": "^2.1.8"
+    "vitest": "^2.1.8",
+    "wrangler": "^4.174.0"
   }
 }
