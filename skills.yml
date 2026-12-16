@@ -1,0 +1,44 @@
+config:
+  theme: coral-navy # coral-navy | warm-earth | github-modern | ocean-teal | monochrome
+  shape: rectangle # rectangle | ellipse
+  width: 840 # SVG canvas width (px)
+  height: 420 # SVG canvas height (px)
+  font: condensed # sans | condensed | mono | mixed
+  fill_gaps: true # Fill leftover space with small echo words when there are few skills
+  output_mode: path # path (prevents font rendering issues) | text (lightweight SVG)
+
+skills:
+  # level: 1-10 (higher values produce larger sizes and a placement closer to the center)
+  - name: TypeScript
+    level: 10
+    category: language
+  - name: React
+    level: 9
+    category: frontend
+  - name: Next.js
+    level: 8
+    category: frontend
+  - name: Node.js
+    level: 8
+    category: backend
+  - name: PostgreSQL
+    level: 7
+    category: database
+  - name: Docker
+    level: 7
+    category: infra
+  - name: AWS
+    level: 6
+    category: infra
+  - name: GraphQL
+    level: 6
+    category: backend
+  - name: Python
+    level: 5
+    category: language
+  - name: Kubernetes
+    level: 4
+    category: infra
+  - name: Rust
+    level: 3
+    category: language
