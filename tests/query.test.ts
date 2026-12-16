@@ -1,0 +1,133 @@
+import { describe, expect, it } from 'vitest';
+import {
+  QueryError,
+  parseQuery,
+  parseSkillsParam,
+  searchParamsToObject,
+} from '../src/config/query.js';
+
+describe('API query parsing', () => {
+  it('applies defaults', () => {
+    expect(parseQuery({ mode: 'manual', skills: 'TypeScript:10,React:9' })).toEqual({
+      mode: 'manual',
+      username: undefined,
+      skills: [
+        { name: 'TypeScript', level: 10 },
+        { name: 'React', level: 9 },
+      ],
+      theme: 'coral-navy',
+      scheme: 'light',
+      shape: 'rectangle',
+      width: 840,
+      height: 420,
+      font: 'condensed',
+      exclude: [],
+      topics: true,
+      forks: false,
+      seed: 42,
+    });
+  });
+
+  it('parses manual skills with whitespace and colons inside names', () => {
+    expect(parseSkillsParam(' TypeScript : 10 , Next.js:8 , C:Sharp:6 ')).toEqual([
+      { name: 'TypeScript', level: 10 },
+      { name: 'Next.js', level: 8 },
+      { name: 'C:Sharp', level: 6 },
+    ]);
+  });
+
+  it('rejects malformed manual skill lists with every problem listed', () => {
+    expect(() => parseSkillsParam('')).toThrow(QueryError);
+    try {
+      parseSkillsParam('React,Go:x,Docker:11,Rust:0,react:5,React:6');
+      throw new Error('expected failure');
+    } catch (error) {
+      expect(error).toBeInstanceOf(QueryError);
+      const message = (error as QueryError).message;
+      expect(message).toContain('skills[0] "React" must use the Name:Level format');
+      expect(message).toContain('skills[1] level "x" must be an integer from 1 to 10');
+      expect(message).toContain('skills[2] level 11 must be between 1 and 10');
+      expect(message).toContain('skills[3] level 0 must be between 1 and 10');
+      expect(message).toContain('skills[5] duplicate skill name "React"');
+      expect(message).not.toContain('skills[4] duplicate');
+    }
+  });
+
+  it('caps manual skill count', () => {
+    const skills = Array.from({ length: 51 }, (_, i) => `Skill${i}:5`).join(',');
+    expect(() => parseSkillsParam(skills)).toThrow(/at most 50 entries/);
+  });
+
+  it('coerces numeric and boolean query parameters', () => {
+    const query = parseQuery({
+      mode: 'manual',
+      skills: 'A:1',
+      width: '600',
+      height: '300',
+      seed: '7',
+      topics: 'false',
+      forks: 'true',
+      exclude: 'HTML, CSS, html,Shell',
+      theme: 'github-modern',
+      scheme: 'dark',
+      shape: 'ellipse',
+      font: 'mono',
+      username: 'Alice',
+    });
+    expect(query.width).toBe(600);
+    expect(query.height).toBe(300);
+    expect(query.seed).toBe(7);
+    expect(query.topics).toBe(false);
+    expect(query.forks).toBe(true);
+    expect(query.exclude).toEqual(['html', 'css', 'shell']);
+    expect(query.theme).toBe('github-modern');
+    expect(query.scheme).toBe('dark');
+    expect(query.shape).toBe('ellipse');
+    expect(query.font).toBe('mono');
+  });
+
+  it('normalizes usernames to lowercase and validates them', () => {
+    const query = parseQuery({ mode: 'auto', username: 'Octo-Cat' });
+    expect(query.username).toBe('octo-cat');
+    expect(() => parseQuery({ mode: 'auto', username: '-bad' })).toThrow(/not a valid GitHub username/);
+    expect(() => parseQuery({ mode: 'auto', username: 'bad--name' })).toThrow(
+      /not a valid GitHub username/,
+    );
+    expect(() => parseQuery({ mode: 'auto', username: 'bad_name' })).toThrow(
+      /not a valid GitHub username/,
+    );
+    expect(() => parseQuery({ mode: 'auto', username: 'a'.repeat(40) })).toThrow(
+      /not a valid GitHub username/,
+    );
+  });
+
+  it('enforces mode requirements', () => {
+    expect(() => parseQuery({ mode: 'auto' })).toThrow(/requires the "username" parameter/);
+    expect(() => parseQuery({ mode: 'hybrid', username: 'alice' })).toThrow(
+      /requires the "skills" parameter/,
+    );
+    expect(() => parseQuery({ mode: 'hybrid', skills: 'A:5' })).toThrow(
+      /requires the "username" parameter/,
+    );
+    expect(() => parseQuery({ mode: 'manual' })).toThrow(/requires the "skills" parameter/);
+  });
+
+  it('enforces API canvas bounds and enum values', () => {
+    expect(() => parseQuery({ mode: 'manual', skills: 'A:1', width: '399' })).toThrow(/width/);
+    expect(() => parseQuery({ mode: 'manual', skills: 'A:1', width: '1201' })).toThrow(/width/);
+    expect(() => parseQuery({ mode: 'manual', skills: 'A:1', width: '12.5' })).toThrow(/width/);
+    expect(() => parseQuery({ mode: 'manual', skills: 'A:1', height: '199' })).toThrow(/height/);
+    expect(() => parseQuery({ mode: 'manual', skills: 'A:1', height: '801' })).toThrow(/height/);
+    expect(() => parseQuery({ mode: 'manual', skills: 'A:1', seed: '-1' })).toThrow(/seed/);
+    expect(() => parseQuery({ mode: 'manual', skills: 'A:1', theme: 'neon' })).toThrow(/theme/);
+    expect(() => parseQuery({ mode: 'manual', skills: 'A:1', scheme: 'sepia' })).toThrow(/scheme/);
+    expect(() => parseQuery({ mode: 'manual', skills: 'A:1', shape: 'star' })).toThrow(/shape/);
+    expect(() => parseQuery({ mode: 'manual', skills: 'A:1', font: 'comic' })).toThrow(/font/);
+    expect(() => parseQuery({ mode: 'manual', skills: 'A:1', topics: 'maybe' })).toThrow(/topics/);
+  });
+
+  it('extracts query params with first-value-wins semantics', () => {
+    const params = new URLSearchParams('theme=monochrome&theme=warm-earth&mode=manual');
+    expect(searchParamsToObject(params)).toEqual({ theme: 'monochrome', mode: 'manual' });
+  });
+});
