@@ -1,99 +1,249 @@
 # github-skill-cloud
 
-A GitHub Action that generates proficiency-based SVG word clouds for your GitHub profile README.
+A dynamic SVG image API that generates proficiency-based typographic word clouds for GitHub profile READMEs. Embed a single URL in your `README.md` and get a real-time, auto-updating visual summary of your technical stack — no per-user GitHub Actions setup required.
 
 ## Features
 
-- **Proficiency-based sizing**: Scale skills by level (`1–10`) defined in a simple `skills.yml`.
-- **Light & Dark mode**: Automatically outputs both themes for GitHub's `<picture>` tag.
-- **Zero font breakage**: Converts text to SVG `<path> ` outlines to bypass GitHub CSP font restrictions.
-- **Orthogonal layouts & themes**: Supports `rectangle` and `ellipse` shapes with curated color palettes.
+- **One-URL integration**: works in GitHub Markdown via `<img>` / `<picture>`; switches between light and dark palettes automatically.
+- **Dual-runtime portability**: built on Hono so the same codebase runs on Cloudflare Workers and Docker (Node.js/Bun on a MiniPC or VPS).
+- **Hybrid skill sourcing**: aggregate languages and repository topics from the GitHub GraphQL API, specify skills manually in the URL, or combine both (`hybrid`).
+- **CSP-safe typography**: all text is converted to SVG `<path>` outlines with `opentype.js`, so GitHub's font restrictions cannot break the layout.
+- **Curated orthogonal layouts**: `rectangle` and `ellipse` silhouettes, horizontal-first hero words, 0°/±90° secondary words, WCAG-AA-tuned light and dark palettes.
+- **Caching and resilience**: normalized-query caching, per-username GitHub data caching, multi-PAT rotation, and styled fallback SVGs instead of broken images.
 
 ## Quick Start
 
-### 1. Install and build
-
 Requires Node.js 20 or newer.
+
+### 1. Install and run locally
 
 ```bash
 git clone https://github.com/krluke/github-skill-cloud.git
 cd github-skill-cloud
 npm install
-npm run build
+npm run dev
 ```
 
-### 2. Describe your skills
-
-Create a `skills.yml` in the root of your repository (a ready-to-edit example ships with the project):
-
-```yaml
-config:
-  theme: coral-navy # coral-navy | warm-earth | github-modern | ocean-teal | monochrome
-  shape: rectangle # rectangle | ellipse
-  width: 840
-  height: 420
-  font: condensed # sans | condensed | mono | mixed
-  fill_gaps: true # add small echo words when there are few skills
-  output_mode: path # path (outlined glyphs) | text (lightweight)
-
-skills:
-  - name: TypeScript
-    level: 10
-    category: language
-  - name: React
-    level: 9
-    category: frontend
-  - name: Docker
-    level: 7
-    category: infra
-```
-
-- `level` runs from `1` to `10`; higher levels render larger and closer to the center.
-- `category` is optional.
-- Every key under `config` is optional and falls back to the defaults shown above.
-
-### 3. Generate the SVGs
+The server listens on `http://localhost:3000` by default. Manual mode needs no GitHub token:
 
 ```bash
-node dist/cli.js --config skills.yml --out-dir dist --preview
+curl "http://localhost:3000/api?mode=manual&skills=TypeScript:10,React:9,Docker:7&scheme=dark"
 ```
 
-This writes:
+Open `http://localhost:3000/api/preview` for an interactive playground that builds the URL and copies a README snippet.
 
-- `dist/skill-cloud-light.svg` — palette tuned for light backgrounds (`#ffffff`)
-- `dist/skill-cloud-dark.svg` — palette tuned for dark backgrounds (`#0d1117`)
-- `dist/preview.html` — a local page showing both modes side by side (open it in a browser)
+### 2. Generate from GitHub data (optional)
 
-`npm run preview` does the same after a build, using the bundled `skills.yml`.
+Create one or more personal access tokens (classic or fine-grained with public read access) and pass them as a comma-separated list:
 
-Layout is deterministic: re-running with the same config and seed produces byte-identical files, and unchanged files are not rewritten.
+```bash
+export GITHUB_TOKENS=ghp_token1,ghp_token2
+```
 
-### 4. Embed in your GitHub profile README
+```bash
+curl "http://localhost:3000/api?username=octocat&mode=auto&theme=coral-navy&scheme=light"
+```
+
+Use `mode=hybrid` to override detected levels or add skills:
+
+```bash
+curl "http://localhost:3000/api?username=octocat&mode=hybrid&skills=Rust:9,TypeScript:10"
+```
+
+### 3. Embed in your profile README
 
 ```html
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./dist/skill-cloud-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="./dist/skill-cloud-light.svg" />
-    <img alt="My Skills Word Cloud" src="./dist/skill-cloud-light.svg" width="100%" />
+    <source
+      media="(prefers-color-scheme: dark)"
+      srcset="https://skill-cloud.yourdomain.com/api?username=YOUR_USERNAME&theme=coral-navy&scheme=dark"
+    />
+    <source
+      media="(prefers-color-scheme: light)"
+      srcset="https://skill-cloud.yourdomain.com/api?username=YOUR_USERNAME&theme=coral-navy&scheme=light"
+    />
+    <img
+      alt="GitHub Skill Cloud"
+      src="https://skill-cloud.yourdomain.com/api?username=YOUR_USERNAME&theme=coral-navy&scheme=light"
+      width="100%"
+    />
   </picture>
 </p>
 ```
 
-### Common options
+## API
 
-| Flag | Default | Description |
+### `GET /api` (alias: `GET /api/cloud`)
+
+Returns `Content-Type: image/svg+xml; charset=utf-8`. Successful responses are cacheable:
+
+```
+Cache-Control: public, max-age=14400, s-maxage=14400, stale-while-revalidate=86400
+```
+
+| Parameter | Default | Description |
 | --- | --- | --- |
-| `-c, --config <path>` | `skills.yml` | Skill definition file (`.yml`, `.yaml`, or `.json`) |
-| `-o, --out-dir <dir>` | `dist` | Directory for generated files |
-| `--light <path>` / `--dark <path>` | `<out-dir>/skill-cloud-{light,dark}.svg` | Explicit output paths |
-| `--seed <int>` | `42` | Layout seed; change it for a different arrangement |
-| `--theme <name>` | from config | Override the theme for one run |
-| `--shape <name>` | from config | `rectangle` or `ellipse` |
-| `--font <name>` | from config | `sans`, `condensed`, `mono`, or `mixed` |
-| `--mode <name>` | from config | `path` (font-safe outlines) or `text` (smaller file) |
-| `--no-fill-gaps` | off | Do not add small echo words to fill empty space |
-| `--preview` | off | Also write `<out-dir>/preview.html` |
-| `--stdout` | off | Print the light-mode SVG to stdout without writing files |
+| `username` | — | GitHub username. Required for `auto` and `hybrid` modes. |
+| `skills` | — | Manual skill list as `Name:Level` pairs, e.g. `TypeScript:10,React:9,Docker:7`. |
+| `mode` | `auto` | `auto` (GitHub only), `manual` (`skills` only), or `hybrid` (GitHub + `skills` overrides). |
+| `theme` | `coral-navy` | `coral-navy`, `warm-earth`, `github-modern`, `ocean-teal`, or `monochrome`. |
+| `scheme` | `light` | `light` or `dark`. |
+| `shape` | `rectangle` | `rectangle` or `ellipse`. |
+| `width` | `840` | Canvas width in px, `400–1200`. |
+| `height` | `420` | Canvas height in px, `200–800`. |
+| `font` | `condensed` | `condensed` (Roboto Condensed), `sans` (Inter), or `mono` (JetBrains Mono). |
+| `exclude` | — | Comma-separated languages/topics to omit, e.g. `HTML,CSS,Shell`. |
+| `topics` | `true` | Include repository topics alongside languages (`true`/`false`). |
+| `forks` | `false` | Include forked repositories (`true`/`false`). |
+| `seed` | `42` | PRNG seed for deterministic layouts; `0–4294967295`. |
 
-Run `node dist/cli.js --help` for the full usage text.
+Invalid parameters and upstream failures return a styled fallback SVG (`image/svg+xml`) with `Cache-Control: no-store, max-age=60` instead of JSON or a broken image:
+
+- `400` invalid query parameters
+- `404` GitHub user not found
+- `422` no languages/topics found for the user
+- `500` rendering failure (for example, characters outside Latin font coverage)
+- `502` / `503` GitHub upstream failure, missing tokens, or exhausted rate limits
+
+### `GET /health`
+
+Returns JSON with runtime info, uptime, and the last-known GitHub quota:
+
+```json
+{
+  "status": "ok",
+  "runtime": "docker",
+  "uptime": 45,
+  "github": {
+    "rateLimit": { "remaining": 4321, "limit": 5000, "resetAt": "2026-12-17T00:00:00.000Z" }
+  }
+}
+```
+
+`runtime` is `"docker"` for the Node/Bun entrypoint and `"workers"` for Cloudflare Workers. `rateLimit` is `null` until the first GitHub request.
+
+### `GET /api/preview`
+
+A self-contained HTML playground for testing parameters and copying a `<picture>` / Markdown snippet.
+
+## How It Works
+
+### GitHub aggregation
+
+A single GraphQL query fetches up to 100 owned repositories (newest first) with their top 10 languages by byte size and top 10 topics.
+
+- **Languages** are summed across repositories and compressed with `ln(1 + totalBytes)` so generated or verbose languages do not dominate.
+- **Topics** are counted by repository frequency and scaled into 35–80% of the strongest language weight, letting frameworks sit alongside mid-to-high languages.
+- All weights are min-max normalized onto integer levels `1–10`.
+- **Hybrid mode** merges explicit `skills` over auto-detected entries (case-insensitive replacement, or injected at the declared level).
+- `exclude`, `topics`, and `forks` filter the cached raw data at aggregation time.
+
+### Layout and rendering
+
+- Font sizes follow a power scale: `14 + (0.18*height - 14) * ((level - 1)/9)^1.6`.
+- Words are sorted largest-first and packed with a canvas-free Axis-Aligned Bounding Box (AABB) spiral packer using a spatial hash grid; words at level ≥ 8 prefer horizontal orientation, lower levels use a 65:35 horizontal bias.
+- Boundaries are enforced with a rectangle or ellipse mask with 16px padding; placed words keep a small gutter. With fewer than 15 skills, small 11–16px echo words fill leftover space to about 52% coverage.
+- Glyphs are parsed from bundled WOFF fonts once per isolate, cached by `(font, word)`, and emitted once as reusable `<path>` definitions referenced with `<use>`. Output is deterministic for a given query and seed.
+- Palettes are checked by the test suite for WCAG contrast against `#ffffff` (light) and `#0d1117` (dark); muted palette entries were lightness-adjusted in the same hue where needed for AA compliance.
+
+## Environment Variables
+
+| Variable | Description |
+| --- | --- |
+| `GITHUB_TOKENS` | Comma-separated GitHub tokens for `auto`/`hybrid` modes. Rotated on rate limits and auth failures. |
+| `PORT` | Port for the Node/Docker server (default `3000`). |
+| `HOST` | Bind address for the Node/Docker server (default `0.0.0.0`). |
+
+## Deployment
+
+### Option A: Cloudflare Workers
+
+```bash
+npm run build
+npx wrangler deploy
+npx wrangler secret put GITHUB_TOKENS
+```
+
+`wrangler.toml` points at the self-contained bundle `dist/worker.js` (fonts are embedded during the build). Application caching uses the Workers Cache API at the edge. For heavier word clouds, enable Workers Paid if you approach the free-tier CPU limit.
+
+### Option B: Docker (MiniPC / VPS) + Cloudflare Tunnel
+
+```bash
+docker compose up -d --build
+```
+
+The image is a multi-stage build running `dist/node.js` on Distroless Node 20 with an in-memory LRU cache (500 entries, 4-hour TTL). To expose it without opening router ports, create a Cloudflare Tunnel and run the optional sidecar:
+
+```bash
+TUNNEL_TOKEN=your-tunnel-token docker compose --profile tunnel up -d
+```
+
+Point the tunnel's public hostname at `http://app:3000`, and add a Cloudflare Cache Rule for `/api*` (4–12 hours) so the origin only handles cache misses.
+
+### Caching layers
+
+1. **HTTP/edge**: every successful SVG sends `Cache-Control: public, max-age=14400, s-maxage=14400, stale-while-revalidate=86400`, which GitHub's Camo proxy and Cloudflare's CDN honor.
+2. **Application**: normalized query → SHA-256 cache key stored in Workers Cache API, optional Workers KV (`createKvCache`), or Node in-memory LRU.
+3. **GitHub data**: raw repository data is cached per username for 4 hours independently of visual parameters, so light and dark requests trigger only one GitHub API call.
+
+## Project Structure
+
+```text
+github-skill-cloud/
+├── assets/fonts/                  # OFL-licensed WOFF fonts (Inter, Roboto Condensed, JetBrains Mono)
+├── src/
+│   ├── app.ts                     # Hono app, routes, validation, caching, fallback SVGs
+│   ├── core.ts                    # Runtime-agnostic packing + rendering pipeline
+│   ├── entrypoints/
+│   │   ├── worker.ts              # Cloudflare Workers entrypoint (bundled fonts)
+│   │   └── node.ts                # Docker / Node.js entrypoint
+│   ├── adapters/
+│   │   ├── cache.ts               # CacheProvider interface + LRU memory cache
+│   │   ├── cache-workers.ts       # Workers Cache API + KV adapters
+│   │   ├── font.ts                # Runtime-agnostic opentype.js font service
+│   │   └── font-node.ts           # Node filesystem font loader
+│   ├── config/
+│   │   ├── query.ts               # Zod query parameter validation
+│   │   ├── schema.ts              # skills.yml schema (shared with the CLI)
+│   │   └── themes.ts              # Light/dark palettes + contrast helpers
+│   ├── github/
+│   │   ├── client.ts              # GraphQL client + PAT pool rotation
+│   │   └── aggregator.ts          # Log-scaling, topic weighting, hybrid merge
+│   ├── layout/
+│   │   ├── packer.ts              # Canvas-free orthogonal AABB spiral packer
+│   │   ├── prng.ts                # mulberry32 deterministic PRNG
+│   │   └── scaler.ts              # Power-scale sizing
+│   ├── render/
+│   │   ├── svg-builder.ts         # Path/text SVG renderer
+│   │   └── error-svg.ts           # Styled fallback SVG generator
+│   ├── cli.ts / cli-run.ts        # Optional offline SVG generator
+│   └── index.ts                   # Library API
+├── tests/                         # Packer, renderer, aggregator, API, caching, CLI tests
+├── Dockerfile
+├── docker-compose.yml
+├── wrangler.toml
+└── package.json
+```
+
+## Development
+
+```bash
+npm run dev          # Node server with reload
+npm run build        # Build CLI, library, Node entrypoint, and Workers bundle
+npm start            # Run built Node server (dist/node.js)
+npm test             # Vitest suite
+npm run typecheck    # tsc --noEmit
+npm run dev:worker   # Build and run locally with Wrangler
+```
+
+### Offline CLI (optional)
+
+The original file-based generator is still available for generating local SVGs:
+
+```bash
+node dist/cli.js --config skills.yml --out-dir dist --preview
+node dist/cli.js --config skills.yml --theme ocean-teal --shape ellipse --no-fill-gaps
+```
+
+Run `node dist/cli.js --help` for all flags.
