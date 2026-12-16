@@ -4,6 +4,7 @@ This document contains the technical details for developers and operators workin
 
 ## Contents
 
+- [Local setup and deployment](#local-setup-and-deployment)
 - [Architecture overview](#architecture-overview)
 - [Modes](#modes)
 - [API reference](#api-reference)
@@ -20,6 +21,53 @@ This document contains the technical details for developers and operators workin
 - [Deployment internals](#deployment-internals)
 - [Project structure](#project-structure)
 - [Related guides](#related-guides)
+
+## Local setup and deployment
+
+Requires Node.js `22.19` or newer (required by the pinned Wrangler CLI).
+
+### Run locally with Node
+
+```bash
+npm install
+npm run dev
+```
+
+The server listens on `http://localhost:3000`. Open `http://localhost:3000/api/preview` for the interactive playground.
+
+Manual mode needs no GitHub token:
+
+```bash
+curl "http://localhost:3000/api?mode=manual&skills=TypeScript:10,React:9,Docker:7&scheme=dark"
+```
+
+To load skills from GitHub usernames locally, export a server-side token before starting the server (see [GitHub tokens](docs/github-tokens.md)):
+
+```bash
+export GITHUB_TOKENS=ghp_your_token_here
+npm run dev
+```
+
+### Cloudflare Workers
+
+```bash
+npx wrangler login
+npm run dev:worker     # build + local Workers runtime on http://localhost:8787
+npm run deploy:worker  # build + deploy to Cloudflare
+npx wrangler secret put GITHUB_TOKENS
+```
+
+For local Wrangler testing, copy `.dev.vars.example` to `.dev.vars` and add your token. Production uses an encrypted Wrangler secret; local `.dev.vars` values are not uploaded. See the full [Cloudflare Workers guide](docs/cloudflare-workers.md).
+
+### Docker
+
+```bash
+cp .env.example .env   # set GITHUB_TOKENS in .env
+docker compose up -d --build
+curl http://localhost:3000/health
+```
+
+The Docker image runs `dist/node.js` on Distroless Node 22 and uses an in-memory LRU cache. See the full [Docker guide](docs/docker.md) for Compose, VPS, and optional Cloudflare Tunnel setup.
 
 ## Architecture overview
 
@@ -164,7 +212,7 @@ A single GraphQL query fetches up to 100 public owned repositories (newest first
 
 ## Development
 
-Requires Node.js `22.19` or newer (required by the pinned Wrangler CLI; the app runtime itself targets Node 22 in Docker).
+See [Local setup and deployment](#local-setup-and-deployment) for prerequisites and first-time startup.
 
 ```bash
 npm run dev            # Node server with reload (port 3000)
