@@ -39,35 +39,30 @@ Open your `README.md` for editing. Paste this where you want the cloud to appear
   <picture>
     <source
       media="(prefers-color-scheme: dark)"
-      srcset="https://YOUR_DOMAIN/api?username=YOUR_USERNAME&theme=coral-navy&scheme=dark"
+      srcset="https://github-skill-cloud.luke-kobayashi.workers.dev/api?username=YOUR_USERNAME&theme=coral-navy&scheme=dark"
     />
     <source
       media="(prefers-color-scheme: light)"
-      srcset="https://YOUR_DOMAIN/api?username=YOUR_USERNAME&theme=coral-navy&scheme=light"
+      srcset="https://github-skill-cloud.luke-kobayashi.workers.dev/api?username=YOUR_USERNAME&theme=coral-navy&scheme=light"
     />
     <img
       alt="GitHub Skill Cloud"
-      src="https://YOUR_DOMAIN/api?username=YOUR_USERNAME&theme=coral-navy&scheme=light"
+      src="https://github-skill-cloud.luke-kobayashi.workers.dev/api?username=YOUR_USERNAME&theme=coral-navy&scheme=light"
       width="100%"
     />
   </picture>
 </p>
 ```
 
-Replace:
+Replace `YOUR_USERNAME` with your GitHub username. If you are using a different deployment (for example, your own custom domain), also replace `github-skill-cloud.luke-kobayashi.workers.dev` with that deployment's hostname.
 
-- `YOUR_DOMAIN` with the hostname of the hosted skill-cloud service, without `https://` (ask whoever administers the service, or use your own deployment hostname).
-- `YOUR_USERNAME` with your GitHub username.
-
-The `<picture>` element lets GitHub choose the dark or light version based on the visitor's theme. For example, if the service is hosted at `https://skill-cloud.example.com`, replace `YOUR_DOMAIN` with `skill-cloud.example.com`.
+The `<picture>` element lets GitHub choose the dark or light version based on the visitor's theme.
 
 ### 3. Optional: use the interactive preview
 
-If you prefer to design the cloud visually, open the deployed preview page in your browser:
+If you prefer to design the cloud visually, open the hosted preview page in your browser:
 
-```text
-https://YOUR_DOMAIN/api/preview
-```
+**https://github-skill-cloud.luke-kobayashi.workers.dev/api/preview**
 
 In the preview you can:
 
@@ -83,7 +78,7 @@ If you do not want the cloud to be generated from your GitHub repositories, you 
 ```html
 <img
   alt="GitHub Skill Cloud"
-  src="https://YOUR_DOMAIN/api?mode=manual&skills=TypeScript:10,React:9,Docker:7"
+  src="https://github-skill-cloud.luke-kobayashi.workers.dev/api?mode=manual&skills=TypeScript:10,React:9,Docker:7"
   width="100%"
 />
 ```
@@ -96,7 +91,7 @@ GitHub and CDNs may cache images for a while, so a change to your profile or URL
 
 ## Troubleshooting for profile owners
 
-- **The image does not appear:** check that `YOUR_DOMAIN` is a working skill-cloud URL and that your profile repository is public and named exactly your username. Open the image URL directly in a browser to see the error message returned by the service.
+- **The image does not appear:** check that the service URL is working and that your profile repository is public and named exactly your username. Open the image URL directly in a browser to see the error message returned by the service.
 - **The cloud is blank or shows an error about GitHub:** the hosted service may not have a GitHub token configured yet. Ask the service administrator.
 - **The cloud is too crowded:** use the preview or add fewer skills, or increase the `width`/`height` query parameters in the URL.
 
