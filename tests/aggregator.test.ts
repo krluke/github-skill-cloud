@@ -110,14 +110,6 @@ describe('aggregator scoring', () => {
     expect(skills.some((s) => s.category === 'topic')).toBe(false);
   });
 
-  it('filters languages and topics case-insensitively', () => {
-    const skills = aggregateRepos(repos, { exclude: ['css', 'REACT', 'Docker'] });
-    expect(skills.map((s) => s.name)).not.toContain('CSS');
-    expect(skills.map((s) => s.name)).not.toContain('react');
-    expect(skills.map((s) => s.name)).not.toContain('docker');
-    expect(skills.map((s) => s.name)).toContain('TypeScript');
-  });
-
   it('excludes forked repositories by default and includes them on request', () => {
     const withForks: RawRepo[] = [
       ...repos,

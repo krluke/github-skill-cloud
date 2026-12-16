@@ -19,8 +19,6 @@ export interface AggregateOptions {
   includeForks?: boolean;
   /** Include repository topics alongside languages (default true). */
   includeTopics?: boolean;
-  /** Lowercase language/topic names to drop. */
-  exclude?: readonly string[];
   /** Manual skills merged over the auto-detected ones (hybrid mode). */
   manual?: readonly CloudSkill[];
 }
@@ -56,7 +54,6 @@ export function languageWeight(bytes: number): number {
 export function aggregateRepos(repos: readonly RawRepo[], options: AggregateOptions = {}): AggregatedSkill[] {
   const includeForks = options.includeForks ?? false;
   const includeTopics = options.includeTopics ?? true;
-  const exclude = new Set((options.exclude ?? []).map((name) => name.toLowerCase()));
 
   const languageBytes = new Map<string, { name: string; bytes: number }>();
   const topicCounts = new Map<string, number>();
@@ -66,7 +63,6 @@ export function aggregateRepos(repos: readonly RawRepo[], options: AggregateOpti
     for (const language of repo.languages) {
       if (!language.name || !Number.isFinite(language.size) || language.size <= 0) continue;
       const key = language.name.toLowerCase();
-      if (exclude.has(key)) continue;
       const entry = languageBytes.get(key);
       if (entry) entry.bytes += language.size;
       else languageBytes.set(key, { name: language.name, bytes: language.size });
@@ -75,7 +71,7 @@ export function aggregateRepos(repos: readonly RawRepo[], options: AggregateOpti
       const seen = new Set<string>();
       for (const rawTopic of repo.topics) {
         const topic = rawTopic.trim().toLowerCase();
-        if (!topic || seen.has(topic) || exclude.has(topic)) continue;
+        if (!topic || seen.has(topic)) continue;
         seen.add(topic);
         topicCounts.set(topic, (topicCounts.get(topic) ?? 0) + 1);
       }

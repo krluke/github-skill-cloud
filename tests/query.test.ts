@@ -21,7 +21,6 @@ describe('API query parsing', () => {
       width: 840,
       height: 420,
       font: 'condensed',
-      exclude: [],
       topics: true,
       forks: false,
       seed: 42,
@@ -67,7 +66,6 @@ describe('API query parsing', () => {
       seed: '7',
       topics: 'false',
       forks: 'true',
-      exclude: 'HTML, CSS, html,Shell',
       theme: 'github-modern',
       scheme: 'dark',
       shape: 'ellipse',
@@ -79,7 +77,6 @@ describe('API query parsing', () => {
     expect(query.seed).toBe(7);
     expect(query.topics).toBe(false);
     expect(query.forks).toBe(true);
-    expect(query.exclude).toEqual(['html', 'css', 'shell']);
     expect(query.theme).toBe('github-modern');
     expect(query.scheme).toBe('dark');
     expect(query.shape).toBe('ellipse');

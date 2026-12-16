@@ -37,7 +37,6 @@ export interface ParsedQuery {
   width: number;
   height: number;
   font: QueryFont;
-  exclude: string[];
   topics: boolean;
   forks: boolean;
   seed: number;
@@ -97,7 +96,6 @@ const rawQuerySchema = z.object({
     API_LIMITS.height.default,
   ),
   font: z.enum(QUERY_FONTS).default('condensed'),
-  exclude: z.string().max(500).default(''),
   topics: booleanParam(true),
   forks: booleanParam(false),
   seed: numberParam(API_LIMITS.seed.min, API_LIMITS.seed.max, API_LIMITS.seed.default),
@@ -160,14 +158,6 @@ export function parseSkillsParam(text: string): QuerySkill[] {
   return skills;
 }
 
-function parseExclude(text: string): string[] {
-  const values = text
-    .split(',')
-    .map((value) => value.trim().toLowerCase())
-    .filter((value) => value.length > 0);
-  return [...new Set(values)];
-}
-
 /** Validate and normalize raw query parameters (URLSearchParams or plain object). */
 export function parseQuery(raw: Record<string, unknown>): ParsedQuery {
   const parsed = rawQuerySchema.safeParse(raw);
@@ -220,7 +210,6 @@ export function parseQuery(raw: Record<string, unknown>): ParsedQuery {
     width: query.width,
     height: query.height,
     font: query.font,
-    exclude: parseExclude(query.exclude),
     topics: query.topics,
     forks: query.forks,
     seed: query.seed,

@@ -114,7 +114,6 @@ function canonicalQuery(query: ParsedQuery): string {
     `width=${query.width}`,
     `height=${query.height}`,
     `font=${query.font}`,
-    `exclude=${[...query.exclude].sort().join(',')}`,
     `topics=${query.topics}`,
     `forks=${query.forks}`,
     `seed=${query.seed}`,
@@ -302,7 +301,6 @@ function previewHtml(requestUrl: string): string {
   const width = get('width', '840');
   const height = get('height', '420');
   const font = get('font', 'condensed');
-  const exclude = get('exclude', '');
   const seed = get('seed', '42');
   const topics = get('topics', 'true') !== 'false';
   const forks = get('forks', 'false') === 'true';
@@ -416,9 +414,6 @@ function previewHtml(requestUrl: string): string {
           <input id="height" type="number" min="200" max="800" value="${escapeXml(height)}">
         </label>
       </div>
-      <label>Exclude (comma-separated languages/topics)
-        <input id="exclude" value="${escapeXml(exclude)}" placeholder="HTML,CSS,Shell">
-      </label>
       <div class="field">
         <label for="seed">Seed</label>
         <div class="seed-row">
@@ -458,8 +453,6 @@ function previewHtml(requestUrl: string): string {
     params.set('height', document.getElementById('height').value);
     params.set('font', document.getElementById('font').value);
     params.set('seed', document.getElementById('seed').value);
-    var exclude = document.getElementById('exclude').value.trim();
-    if (exclude) params.set('exclude', exclude);
     if (!document.getElementById('topics').checked) params.set('topics', 'false');
     if (document.getElementById('forks').checked) params.set('forks', 'true');
     return base + '?' + params.toString();
@@ -637,7 +630,6 @@ export function createApp(options: AppOptions): Hono<{ Bindings: AppEnv }> {
       skills = aggregateRepos(repos, {
         includeForks: query.forks,
         includeTopics: query.topics,
-        exclude: query.exclude,
         manual: query.mode === 'hybrid' ? query.skills : undefined,
       });
       if (skills.length === 0) {

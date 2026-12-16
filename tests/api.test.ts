@@ -126,10 +126,22 @@ describe('GET /api and /api/cloud', () => {
     expect(svg).not.toContain('<text');
 
     const rect = await makeApp().request(
-      apiUrl({ mode: 'manual', skills: MANUAL_SKILLS, shape: 'rectangle' }),
+      apiUrl({
+        mode: 'manual',
+        skills: MANUAL_SKILLS,
+        shape: 'rectangle',
+        width: '600',
+        height: '300',
+      }),
     );
     const ellipse = await makeApp().request(
-      apiUrl({ mode: 'manual', skills: MANUAL_SKILLS, shape: 'ellipse' }),
+      apiUrl({
+        mode: 'manual',
+        skills: MANUAL_SKILLS,
+        shape: 'ellipse',
+        width: '600',
+        height: '300',
+      }),
     );
     expect(await ellipse.text()).not.toBe(await rect.text());
 
@@ -144,7 +156,7 @@ describe('GET /api and /api/cloud', () => {
 
   it('caches SVG responses and normalizes equivalent queries', async () => {
     const app = makeApp();
-    const params = { mode: 'manual', skills: 'TypeScript:10,React:9', exclude: 'HTML,CSS' };
+    const params = { mode: 'manual', skills: 'TypeScript:10,React:9' };
     const first = await app.request(apiUrl(params));
     expect(first.headers.get('x-cache')).toBe('MISS');
     const body = await first.text();
@@ -154,12 +166,11 @@ describe('GET /api and /api/cloud', () => {
     expect(second.headers.get('cache-control')).toBe(SVG_CACHE_CONTROL);
     expect(await second.text()).toBe(body);
 
-    // Same normalized query with reordered exclude list and explicit defaults.
+    // Same normalized query with explicit defaults.
     const normalized = await app.request(
       apiUrl({
         mode: 'manual',
         skills: 'TypeScript:10,React:9',
-        exclude: 'CSS,HTML',
         theme: 'coral-navy',
         scheme: 'light',
         shape: 'rectangle',
@@ -269,13 +280,12 @@ describe('GitHub mode, caching, and health', () => {
         mode: 'auto',
         username: 'alice',
         topics: 'false',
-        exclude: 'CSS',
         forks: 'true',
       }),
     );
     expect(filtered.status).toBe(200);
     const filteredSvg = await filtered.text();
-    expect(filteredSvg).not.toContain('CSS (');
+    expect(filteredSvg).toContain('CSS (');
     expect(filteredSvg).not.toContain('react (');
     expect(filteredSvg).toContain('Rust (');
     expect(mock).toHaveBeenCalledTimes(1);
@@ -419,6 +429,8 @@ describe('preview and routing', () => {
     expect(html).toContain('<select id="mode">');
     expect(html).toContain('id="username"');
     expect(html).toContain('id="skills-list"');
+    expect(html).not.toContain('id="exclude"');
+    expect(html).not.toContain('Exclude');
     expect(html).toContain('id="add-skill"');
     expect(html).toContain('id="skill-row-template"');
     // Skills render as name + level dropdown rows instead of a comma-separated field.
