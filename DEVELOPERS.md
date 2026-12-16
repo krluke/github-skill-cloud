@@ -57,7 +57,9 @@ npm run deploy:worker  # build + deploy to Cloudflare
 npx wrangler secret put GITHUB_TOKENS
 ```
 
-For local Wrangler testing, copy `.dev.vars.example` to `.dev.vars` and add your token. Production uses an encrypted Wrangler secret; local `.dev.vars` values are not uploaded. See the full [Cloudflare Workers guide](docs/cloudflare-workers.md).
+For local Wrangler testing, copy `.dev.vars.example` to `.dev.vars` and add your token. Production uses an encrypted Wrangler secret; local `.dev.vars` values are not uploaded.
+
+Pushing to `main` also deploys automatically through `.github/workflows/deploy-worker.yml` after tests, typecheck, and build pass. Configure the GitHub repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` once; see the full [Cloudflare Workers guide](docs/cloudflare-workers.md#automatic-deployment-from-github).
 
 ### Docker
 
@@ -247,7 +249,7 @@ Run `node dist/cli.js --help` for all flags.
 
 ## Deployment internals
 
-- **Cloudflare Workers:** `wrangler.toml` points at `dist/worker.js` with `compatibility_date = "2026-01-01"` and `[observability] enabled = true`. Local secrets come from `.dev.vars`; production secrets use `npx wrangler secret put GITHUB_TOKENS`. See the [Cloudflare Workers guide](docs/cloudflare-workers.md).
+- **Cloudflare Workers:** `wrangler.toml` points at `dist/worker.js` with `compatibility_date = "2026-01-01"` and `[observability] enabled = true`. Local secrets come from `.dev.vars`; production secrets use `npx wrangler secret put GITHUB_TOKENS`. Pushes to `main` deploy through GitHub Actions (`.github/workflows/deploy-worker.yml`) using the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; pull requests only run tests/typecheck/build. See the [Cloudflare Workers guide](docs/cloudflare-workers.md#automatic-deployment-from-github).
 - **Docker:** `Dockerfile` is a multi-stage build using `node:22-alpine` to build and `gcr.io/distroless/nodejs22-debian12` to run `dist/node.js` as a non-interactive Node process. `docker-compose.yml` publishes `${PORT:-3000}` and passes `GITHUB_TOKENS` from `.env`. The Node cache is a 500-entry in-memory LRU; it resets on restart. See the [Docker guide](docs/docker.md).
 - **Templates:** `.env.example` documents Node/Docker variables; `.dev.vars.example` documents local Workers secrets.
 
@@ -256,6 +258,8 @@ Run `node dist/cli.js --help` for all flags.
 ```text
 github-skill-cloud/
 ├── assets/fonts/                  # OFL-licensed WOFF fonts (Inter, Roboto Condensed, JetBrains Mono)
+├── .github/workflows/
+│   └── deploy-worker.yml          # Test on PRs; build + deploy Worker on pushes to main
 ├── docs/
 │   ├── examples/                  # PNG example images used in the main README
 │   ├── github-tokens.md           # Token creation and server-side configuration

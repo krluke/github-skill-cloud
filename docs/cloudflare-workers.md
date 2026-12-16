@@ -173,6 +173,21 @@ npx wrangler tail
 
 Keep `wrangler tail` running in one terminal and load the preview or issue curl requests in another to see request logs and errors. The `[observability]` setting in `wrangler.toml` is already enabled.
 
+### Automatic deployment from GitHub
+
+The repository includes `.github/workflows/deploy-worker.yml`. Every push to `main` runs the tests, typecheck, build, and then `wrangler deploy`. Pull requests run tests, typecheck, and build without deploying. You can also run the workflow manually from **Actions → Test and deploy Worker → Run workflow**.
+
+One-time setup in the GitHub repository:
+
+1. Create a Cloudflare API token at **Cloudflare Dashboard → My Profile → API Tokens → Create Token** using the **Edit Cloudflare Workers** template (scoped to your account). Add any restrictions you need; the workflow only needs permission to deploy Workers for this account.
+2. Copy your Cloudflare Account ID from **Workers & Pages** (shown in the account sidebar / dashboard URL).
+3. In GitHub, open **Settings → Secrets and variables → Actions → New repository secret** and add:
+   - `CLOUDFLARE_API_TOKEN` — the API token value.
+   - `CLOUDFLARE_ACCOUNT_ID` — your Cloudflare account ID.
+4. Push a commit to `main` (or run the workflow manually). The Run summary shows the deploy log and URL.
+
+The Worker secret `GITHUB_TOKENS` is stored in Cloudflare, not in GitHub. Normal code deployments keep it intact; update it separately with `npx wrangler secret put GITHUB_TOKENS` only when rotating the token. If you add the workflow before configuring the two GitHub secrets, the first deploy step fails; add the secrets and re-run the workflow from the Actions tab.
+
 ### Optional: custom domain
 
 1. Add the domain to Cloudflare.
