@@ -1,9 +1,9 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`SVG snapshots > matches the recorded default skills.yml output > default dark 1`] = `"ebf44e21e2f1efbfd817b379cd3aeb2338cf40b7c686a1903783829ebd4edade"`;
+exports[`SVG snapshots > matches the recorded default skills.yml output > default dark 1`] = `"8797d830c48b1ebb43ffccbf02000a976fdd0112143be14b5154081715874091"`;
 
-exports[`SVG snapshots > matches the recorded default skills.yml output > default light 1`] = `"2fddb856ade99de718ca71a2fe85d9105da918cc06fe70bd52d60be92c1dc060"`;
+exports[`SVG snapshots > matches the recorded default skills.yml output > default light 1`] = `"e39ec435320c5855605f3d0b6d4123bbb60b172bbe1404b530a96d8d2cf69004"`;
 
-exports[`SVG snapshots > matches the recorded ellipse + warm-earth + mixed-font output > ellipse warm-earth mixed light 1`] = `"59740afdfe0d35128b3c1e830be2cf2cf3bd4757afe494a7a32a933fd4ed8c50"`;
+exports[`SVG snapshots > matches the recorded ellipse + warm-earth + mixed-font output > ellipse warm-earth mixed light 1`] = `"fd8d39893ce6331151f64e9fd91810f45def54c470d040a9e1b7501327252c94"`;
 
-exports[`SVG snapshots > matches the recorded text-mode output > text mode light 1`] = `"03ed2437ad43cb05799cf0c6b7011993cd35197f9ea6c50f4a213a9e6759355c"`;
+exports[`SVG snapshots > matches the recorded text-mode output > text mode light 1`] = `"6e95007378de8b6e5c38616b347afe8d68cba5801a87ecfa915214e3fc80f608"`;

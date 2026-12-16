@@ -62,7 +62,7 @@ export interface PackResult {
 /** Inset from every canvas edge for the rectangle mask. */
 export const MASK_PADDING = 16;
 /** Minimum clear space between two glyph boxes. */
-export const WORD_GUTTER = 3;
+export const WORD_GUTTER = 4;
 /** Skills at or above this level are placed horizontally first (readability). */
 export const HERO_LEVEL = 8;
 /** Probability that a skill below HERO_LEVEL is tried horizontally first. */
