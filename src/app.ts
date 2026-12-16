@@ -290,7 +290,7 @@ function previewHtml(requestUrl: string): string {
   const hasParams = [...params.keys()].length > 0;
   const get = (key: string, fallback: string): string => params.get(key) ?? fallback;
   const mode = hasParams ? get('mode', 'auto') : 'manual';
-  const skills = hasParams ? get('skills', '') : 'TypeScript:10,React:9,Next.js:8,Docker:7,PostgreSQL:6';
+  const skills = get('skills', '');
   const skillRows = previewSkillRows(skills);
   if (skillRows.length === 0) skillRows.push({ name: '', level: '5' });
   const skillRowsHtml = skillRows.map(previewSkillRowHtml).join('\n          ');
@@ -477,13 +477,28 @@ function previewHtml(requestUrl: string): string {
     skillsList.appendChild(row);
     return row.querySelector('.skill-name');
   }
+  function hasReadyInput() {
+    var mode = document.getElementById('mode').value;
+    if (mode !== 'manual' && !document.getElementById('username').value.trim()) return false;
+    if (mode !== 'auto' && !collectSkills()) return false;
+    return true;
+  }
   function update() {
+    preview.classList.toggle('dark', document.getElementById('scheme').value === 'dark');
+    if (!hasReadyInput()) {
+      img.removeAttribute('src');
+      img.style.display = 'none';
+      snippet.style.display = 'none';
+      snippet.textContent = '';
+      return;
+    }
+    img.style.display = '';
+    snippet.style.display = '';
     var light = build();
     var darkParams = new URLSearchParams(new URL(light).search);
     darkParams.set('scheme', 'dark');
     var dark = base + '?' + darkParams.toString();
     img.src = light;
-    preview.classList.toggle('dark', document.getElementById('scheme').value === 'dark');
     snippet.textContent =
       '<picture>\\n' +
       '  <source media="(prefers-color-scheme: dark)" srcset="' + dark + '">\\n' +

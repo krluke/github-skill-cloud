@@ -435,20 +435,23 @@ describe('preview and routing', () => {
     expect(html).toContain('id="skill-row-template"');
     // Skills render as name + level dropdown rows instead of a comma-separated field.
     expect(html).not.toContain('id="skills"');
+    // The preview starts with a blank slate: one empty skill row, no defaults.
     const list = skillsListHtml(html);
-    expect(list.match(/class="skill-row"/g)).toHaveLength(5);
-    expect(list.match(/<select class="skill-name"/g)).toHaveLength(5);
-    expect(list.match(/<select class="skill-level"/g)).toHaveLength(5);
-    expect(list.match(/class="remove-skill"/g)).toHaveLength(5);
-    expect(list.match(/>X<\/button>/g)).toHaveLength(5);
+    expect(list.match(/class="skill-row"/g)).toHaveLength(1);
+    expect(list.match(/<select class="skill-name"/g)).toHaveLength(1);
+    expect(list.match(/<select class="skill-level"/g)).toHaveLength(1);
+    expect(list.match(/class="remove-skill"/g)).toHaveLength(1);
+    expect(list.match(/>X<\/button>/g)).toHaveLength(1);
     // The remove button sits to the left of the skill name select.
     expect(list).toContain(
-      '>X</button><select class="skill-name" aria-label="Skill name"><option value=""',
+      '>X</button><select class="skill-name" aria-label="Skill name"><option value="" selected>Select skill</option>',
     );
-    expect(list).toContain('<option value="TypeScript" selected>TypeScript</option>');
-    expect(list).toContain('<option value="PostgreSQL" selected>PostgreSQL</option>');
-    expect(list).toContain('<option value="10" selected>10</option>');
+    expect(list).not.toContain('<option value="TypeScript" selected>TypeScript</option>');
+    expect(list).not.toContain('<option value="PostgreSQL" selected>PostgreSQL</option>');
+    expect(list).not.toContain('<option value="10" selected>10</option>');
+    expect(list).toContain('<option value="5" selected>5</option>');
     expect(list).toContain('<option value="1">1</option>');
+    expect(html).toContain("removeAttribute('src')");
     expect(html).toContain('id="random-seed"');
     expect(html).toContain('>Random</button>');
     expect(html).toContain('getRandomValues');
