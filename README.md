@@ -125,7 +125,7 @@ Returns JSON with runtime info, uptime, and the last-known GitHub quota:
 
 ### `GET /api/preview`
 
-A self-contained HTML playground for testing parameters and copying a `<picture>` / Markdown snippet. Skills are edited as simple name + level rows (use the `+` button to add a row), and the Seed field has a **Random** button for exploring layouts.
+A self-contained HTML playground for testing parameters and copying a `<picture>` / Markdown snippet. Skills are edited as name + level dropdown rows with an `X` button to remove each row (use the `+` button to add a row), and the Seed field has a **Random** button for exploring layouts.
 
 ## How It Works
 

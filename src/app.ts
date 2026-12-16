@@ -165,6 +165,98 @@ interface PreviewSkillRow {
   level: string;
 }
 
+/** Common skills offered by the preview dropdowns; custom URL values are added too. */
+const PREVIEW_SKILL_NAMES = [
+  'Angular',
+  'Ansible',
+  'AWS',
+  'Azure',
+  'Bun',
+  'C',
+  'C#',
+  'C++',
+  'CI/CD',
+  'CSS',
+  'Dart',
+  'Deno',
+  'Django',
+  'Docker',
+  'Elixir',
+  'Express',
+  'FastAPI',
+  'Flask',
+  'Flutter',
+  'GCP',
+  'Git',
+  'GitHub Actions',
+  'Go',
+  'GraphQL',
+  'HTML',
+  'Java',
+  'JavaScript',
+  'Jest',
+  'Kafka',
+  'Kotlin',
+  'Kubernetes',
+  'Linux',
+  'Machine Learning',
+  'MongoDB',
+  'MySQL',
+  'NestJS',
+  'Next.js',
+  'Nginx',
+  'Node.js',
+  'PHP',
+  'Playwright',
+  'PostgreSQL',
+  'Prisma',
+  'PyTorch',
+  'Python',
+  'RabbitMQ',
+  'React',
+  'React Native',
+  'Redis',
+  'REST',
+  'Ruby',
+  'Rust',
+  'Scala',
+  'Spring Boot',
+  'SQLite',
+  'Svelte',
+  'Swift',
+  'Tailwind CSS',
+  'TensorFlow',
+  'Terraform',
+  'TypeScript',
+  'Vite',
+  'Vue',
+  'Webpack',
+];
+
+function skillNameOptions(selected: string): string {
+  const names = PREVIEW_SKILL_NAMES.includes(selected)
+    ? PREVIEW_SKILL_NAMES
+    : [...PREVIEW_SKILL_NAMES, selected].sort((a, b) => a.localeCompare(b));
+  const placeholder = `<option value=""${selected === '' ? ' selected' : ''}>Select skill</option>`;
+  const options = names
+    .filter((name) => name !== '')
+    .map(
+      (name) =>
+        `<option value="${escapeXml(name)}"${name === selected ? ' selected' : ''}>${escapeXml(name)}</option>`,
+    )
+    .join('');
+  return placeholder + options;
+}
+
+function skillLevelOptions(selected: string): string {
+  return Array.from({ length: 10 }, (_, index) => String(index + 1))
+    .map(
+      (level) =>
+        `<option value="${level}"${level === selected ? ' selected' : ''}>${level}</option>`,
+    )
+    .join('');
+}
+
 /** Parse prefilled skills tolerantly so the playground can still load invalid URLs. */
 function previewSkillRows(raw: string): PreviewSkillRow[] {
   const rows: PreviewSkillRow[] = [];
@@ -186,8 +278,9 @@ function previewSkillRows(raw: string): PreviewSkillRow[] {
 function previewSkillRowHtml(row: PreviewSkillRow): string {
   return (
     `<div class="skill-row">` +
-    `<input class="skill-name" type="text" placeholder="Skill name" aria-label="Skill name" value="${escapeXml(row.name)}">` +
-    `<input class="skill-level" type="number" min="1" max="10" step="1" placeholder="Level" aria-label="Skill level" value="${escapeXml(row.level)}">` +
+    `<select class="skill-name" aria-label="Skill name">${skillNameOptions(row.name)}</select>` +
+    `<button class="remove-skill" type="button" title="Remove skill" aria-label="Remove skill">X</button>` +
+    `<select class="skill-level" aria-label="Skill level">${skillLevelOptions(row.level)}</select>` +
     `</div>`
   );
 }
@@ -249,8 +342,9 @@ function previewHtml(requestUrl: string): string {
   .field-head { display: flex; align-items: center; justify-content: space-between; }
   .icon-btn { padding: 2px 9px; line-height: 1.4; background: #f6f8fa; color: #1f2328; border: 1px solid #d0d7de; }
   .skill-rows { display: grid; gap: 6px; }
-  .skill-row { display: grid; grid-template-columns: 1fr 64px; gap: 6px; }
-  .skill-row input { min-width: 0; }
+  .skill-row { display: grid; grid-template-columns: minmax(0, 1fr) 28px 58px; gap: 6px; align-items: center; }
+  .skill-row select { min-width: 0; padding: 6px 4px; }
+  .remove-skill { padding: 2px 0; line-height: 1.4; background: #f6f8fa; color: #1f2328; border: 1px solid #d0d7de; }
   .seed-row { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
   .secondary { background: #f6f8fa; color: #1f2328; border: 1px solid #d0d7de; }
 </style>
@@ -279,6 +373,13 @@ function previewHtml(requestUrl: string): string {
         <div id="skills-list" class="skill-rows">
           ${skillRowsHtml}
         </div>
+        <template id="skill-row-template">
+          <div class="skill-row">
+            <select class="skill-name" aria-label="Skill name">${skillNameOptions('')}</select>
+            <button class="remove-skill" type="button" title="Remove skill" aria-label="Remove skill">X</button>
+            <select class="skill-level" aria-label="Skill level">${skillLevelOptions('5')}</select>
+          </div>
+        </template>
       </div>
       <div class="row">
         <label>Theme
@@ -376,27 +477,11 @@ function previewHtml(requestUrl: string): string {
     });
     return parts.join(',');
   }
+  var rowTemplate = document.getElementById('skill-row-template');
   function addSkillRow() {
-    var row = document.createElement('div');
-    row.className = 'skill-row';
-    var name = document.createElement('input');
-    name.className = 'skill-name';
-    name.type = 'text';
-    name.placeholder = 'Skill name';
-    name.setAttribute('aria-label', 'Skill name');
-    var level = document.createElement('input');
-    level.className = 'skill-level';
-    level.type = 'number';
-    level.min = '1';
-    level.max = '10';
-    level.step = '1';
-    level.placeholder = 'Level';
-    level.setAttribute('aria-label', 'Skill level');
-    level.value = '5';
-    row.appendChild(name);
-    row.appendChild(level);
+    var row = rowTemplate.content.firstElementChild.cloneNode(true);
     skillsList.appendChild(row);
-    return name;
+    return row.querySelector('.skill-name');
   }
   function update() {
     var light = build();
@@ -413,10 +498,18 @@ function previewHtml(requestUrl: string): string {
       '</picture>\\n\\n' +
       '![GitHub Skill Cloud](' + light + ')';
   }
-  document.querySelectorAll('input:not(.skill-name):not(.skill-level), select').forEach(function (el) {
+  document.querySelectorAll('input:not(.skill-name):not(.skill-level), select:not(.skill-name):not(.skill-level)').forEach(function (el) {
     el.addEventListener(el.type === 'number' || el.type === 'text' || el.tagName === 'INPUT' && !el.type ? 'input' : 'change', update);
   });
-  skillsList.addEventListener('input', update);
+  skillsList.addEventListener('change', update);
+  skillsList.addEventListener('click', function (event) {
+    var button = event.target.closest('.remove-skill');
+    if (!button) return;
+    var row = button.closest('.skill-row');
+    if (row) row.remove();
+    if (!skillsList.querySelector('.skill-row')) addSkillRow();
+    update();
+  });
   document.getElementById('add-skill').addEventListener('click', function () {
     addSkillRow().focus();
     update();

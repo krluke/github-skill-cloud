@@ -411,21 +411,32 @@ describe('preview and routing', () => {
     expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8');
     expect(res.headers.get('cache-control')).toBe('no-store');
     const html = await res.text();
+    const skillsListHtml = (source: string): string => {
+      const start = source.indexOf('<div id="skills-list"');
+      const end = source.indexOf('<template id="skill-row-template"', start);
+      return start >= 0 && end > start ? source.slice(start, end) : '';
+    };
     expect(html).toContain('<select id="mode">');
     expect(html).toContain('id="username"');
     expect(html).toContain('id="skills-list"');
     expect(html).toContain('id="add-skill"');
-    // Skills render as simple name + level rows instead of a comma-separated field.
+    expect(html).toContain('id="skill-row-template"');
+    // Skills render as name + level dropdown rows instead of a comma-separated field.
     expect(html).not.toContain('id="skills"');
-    expect(html.match(/class="skill-row"/g)).toHaveLength(5);
-    expect(html).toContain('class="skill-name"');
-    expect(html).toContain('class="skill-level"');
-    expect(html).toContain('value="TypeScript"');
-    expect(html).toContain('value="10"');
-    expect(html).toContain('value="PostgreSQL"');
+    const list = skillsListHtml(html);
+    expect(list.match(/class="skill-row"/g)).toHaveLength(5);
+    expect(list.match(/<select class="skill-name"/g)).toHaveLength(5);
+    expect(list.match(/<select class="skill-level"/g)).toHaveLength(5);
+    expect(list.match(/class="remove-skill"/g)).toHaveLength(5);
+    expect(list.match(/>X<\/button>/g)).toHaveLength(5);
+    expect(list).toContain('<option value="TypeScript" selected>TypeScript</option>');
+    expect(list).toContain('<option value="PostgreSQL" selected>PostgreSQL</option>');
+    expect(list).toContain('<option value="10" selected>10</option>');
+    expect(list).toContain('<option value="1">1</option>');
     expect(html).toContain('id="random-seed"');
     expect(html).toContain('>Random</button>');
-    expect(html).toContain("getRandomValues");
+    expect(html).toContain('getRandomValues');
+    expect(html).toContain("closest('.remove-skill')");
     expect(html).toContain('prefers-color-scheme: dark');
     expect(html).toContain('Copy README snippet');
 
@@ -438,14 +449,14 @@ describe('preview and routing', () => {
     expect(prefilledHtml).toContain('<option value="warm-earth" selected>');
     expect(prefilledHtml).toContain('<option value="dark" selected>');
     // Even a manual/hybrid URL with no skills keeps one editable row available.
-    expect(prefilledHtml.match(/class="skill-row"/g)).toHaveLength(1);
+    expect(skillsListHtml(prefilledHtml).match(/class="skill-row"/g)).toHaveLength(1);
 
     const escapedSkill = await app.request(
       'http://localhost/api/preview?mode=manual&skills=%22%3E%3Cscript%3Ealert(1)%3C/script%3E:8',
     );
     const escapedSkillHtml = await escapedSkill.text();
     expect(escapedSkillHtml).toContain(
-      'value="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"',
+      'value="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;" selected',
     );
     expect(escapedSkillHtml).not.toContain('"><script>alert(1)');
   });
