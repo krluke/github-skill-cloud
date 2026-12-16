@@ -160,6 +160,38 @@ function parseRawRepos(text: string): RawRepo[] | null {
   }
 }
 
+interface PreviewSkillRow {
+  name: string;
+  level: string;
+}
+
+/** Parse prefilled skills tolerantly so the playground can still load invalid URLs. */
+function previewSkillRows(raw: string): PreviewSkillRow[] {
+  const rows: PreviewSkillRow[] = [];
+  for (const entry of raw.split(',')) {
+    const trimmed = entry.trim();
+    if (!trimmed) continue;
+    const separator = trimmed.lastIndexOf(':');
+    const name = (separator > 0 ? trimmed.slice(0, separator) : trimmed).trim();
+    if (!name) continue;
+    const levelText = separator > 0 ? trimmed.slice(separator + 1).trim() : '';
+    const level = /^\d+$/.test(levelText) && Number(levelText) >= 1 && Number(levelText) <= 10
+      ? levelText
+      : '5';
+    rows.push({ name, level });
+  }
+  return rows;
+}
+
+function previewSkillRowHtml(row: PreviewSkillRow): string {
+  return (
+    `<div class="skill-row">` +
+    `<input class="skill-name" type="text" placeholder="Skill name" aria-label="Skill name" value="${escapeXml(row.name)}">` +
+    `<input class="skill-level" type="number" min="1" max="10" step="1" placeholder="Level" aria-label="Skill level" value="${escapeXml(row.level)}">` +
+    `</div>`
+  );
+}
+
 function previewHtml(requestUrl: string): string {
   const url = new URL(requestUrl);
   const params = url.searchParams;
@@ -167,6 +199,9 @@ function previewHtml(requestUrl: string): string {
   const get = (key: string, fallback: string): string => params.get(key) ?? fallback;
   const mode = hasParams ? get('mode', 'auto') : 'manual';
   const skills = hasParams ? get('skills', '') : 'TypeScript:10,React:9,Next.js:8,Docker:7,PostgreSQL:6';
+  const skillRows = previewSkillRows(skills);
+  if (skillRows.length === 0) skillRows.push({ name: '', level: '5' });
+  const skillRowsHtml = skillRows.map(previewSkillRowHtml).join('\n          ');
   const username = get('username', '');
   const theme = get('theme', 'coral-navy');
   const scheme = get('scheme', 'light');
@@ -210,6 +245,14 @@ function previewHtml(requestUrl: string): string {
   .preview.dark img { background: #0d1117; }
   pre { width: 100%; box-sizing: border-box; overflow: auto; background: #f6f8fa; border: 1px solid #d0d7de; border-radius: 8px; padding: 10px; font-size: 12px; margin: 0; }
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .field { display: grid; gap: 4px; font-size: 12px; font-weight: 600; }
+  .field-head { display: flex; align-items: center; justify-content: space-between; }
+  .icon-btn { padding: 2px 9px; line-height: 1.4; background: #f6f8fa; color: #1f2328; border: 1px solid #d0d7de; }
+  .skill-rows { display: grid; gap: 6px; }
+  .skill-row { display: grid; grid-template-columns: 1fr 64px; gap: 6px; }
+  .skill-row input { min-width: 0; }
+  .seed-row { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+  .secondary { background: #f6f8fa; color: #1f2328; border: 1px solid #d0d7de; }
 </style>
 </head>
 <body>
@@ -228,9 +271,15 @@ function previewHtml(requestUrl: string): string {
       <label>GitHub username
         <input id="username" value="${escapeXml(username)}" placeholder="octocat">
       </label>
-      <label>Skills (Name:Level,...)
-        <input id="skills" value="${escapeXml(skills)}" placeholder="TypeScript:10,React:9,Docker:7">
-      </label>
+      <div class="field">
+        <div class="field-head">
+          <span>Skills</span>
+          <button id="add-skill" class="icon-btn" type="button" title="Add skill" aria-label="Add skill">+</button>
+        </div>
+        <div id="skills-list" class="skill-rows">
+          ${skillRowsHtml}
+        </div>
+      </div>
       <div class="row">
         <label>Theme
           <select id="theme">${themeOptions}</select>
@@ -268,9 +317,13 @@ function previewHtml(requestUrl: string): string {
       <label>Exclude (comma-separated languages/topics)
         <input id="exclude" value="${escapeXml(exclude)}" placeholder="HTML,CSS,Shell">
       </label>
-      <label>Seed
-        <input id="seed" type="number" value="${escapeXml(seed)}">
-      </label>
+      <div class="field">
+        <label for="seed">Seed</label>
+        <div class="seed-row">
+          <input id="seed" type="number" min="0" max="4294967295" value="${escapeXml(seed)}">
+          <button id="random-seed" class="secondary" type="button">Random</button>
+        </div>
+      </div>
       <label class="check"><input id="topics" type="checkbox"${topics ? ' checked' : ''}> Include repository topics</label>
       <label class="check"><input id="forks" type="checkbox"${forks ? ' checked' : ''}> Include forked repositories</label>
       <button id="copy" type="button">Copy README snippet</button>
@@ -293,7 +346,7 @@ function previewHtml(requestUrl: string): string {
       if (username) params.set('username', username);
     }
     if (mode !== 'auto') {
-      var skills = document.getElementById('skills').value.trim();
+      var skills = collectSkills();
       if (skills) params.set('skills', skills);
     }
     params.set('theme', document.getElementById('theme').value);
@@ -312,6 +365,39 @@ function previewHtml(requestUrl: string): string {
   var img = document.getElementById('cloud');
   var snippet = document.getElementById('snippet');
   var preview = document.getElementById('preview');
+  var skillsList = document.getElementById('skills-list');
+  function collectSkills() {
+    var parts = [];
+    skillsList.querySelectorAll('.skill-row').forEach(function (row) {
+      var name = row.querySelector('.skill-name').value.trim();
+      if (!name) return;
+      var level = row.querySelector('.skill-level').value.trim() || '5';
+      parts.push(name + ':' + level);
+    });
+    return parts.join(',');
+  }
+  function addSkillRow() {
+    var row = document.createElement('div');
+    row.className = 'skill-row';
+    var name = document.createElement('input');
+    name.className = 'skill-name';
+    name.type = 'text';
+    name.placeholder = 'Skill name';
+    name.setAttribute('aria-label', 'Skill name');
+    var level = document.createElement('input');
+    level.className = 'skill-level';
+    level.type = 'number';
+    level.min = '1';
+    level.max = '10';
+    level.step = '1';
+    level.placeholder = 'Level';
+    level.setAttribute('aria-label', 'Skill level');
+    level.value = '5';
+    row.appendChild(name);
+    row.appendChild(level);
+    skillsList.appendChild(row);
+    return name;
+  }
   function update() {
     var light = build();
     var darkParams = new URLSearchParams(new URL(light).search);
@@ -327,8 +413,23 @@ function previewHtml(requestUrl: string): string {
       '</picture>\\n\\n' +
       '![GitHub Skill Cloud](' + light + ')';
   }
-  document.querySelectorAll('input, select').forEach(function (el) {
+  document.querySelectorAll('input:not(.skill-name):not(.skill-level), select').forEach(function (el) {
     el.addEventListener(el.type === 'number' || el.type === 'text' || el.tagName === 'INPUT' && !el.type ? 'input' : 'change', update);
+  });
+  skillsList.addEventListener('input', update);
+  document.getElementById('add-skill').addEventListener('click', function () {
+    addSkillRow().focus();
+    update();
+  });
+  document.getElementById('random-seed').addEventListener('click', function () {
+    var values = new Uint32Array(1);
+    if (window.crypto && window.crypto.getRandomValues) {
+      window.crypto.getRandomValues(values);
+    } else {
+      values[0] = Math.floor(Math.random() * 4294967296);
+    }
+    document.getElementById('seed').value = String(values[0]);
+    update();
   });
   document.getElementById('copy').addEventListener('click', function () {
     if (navigator.clipboard) navigator.clipboard.writeText(snippet.textContent || '');

@@ -413,8 +413,19 @@ describe('preview and routing', () => {
     const html = await res.text();
     expect(html).toContain('<select id="mode">');
     expect(html).toContain('id="username"');
-    expect(html).toContain('id="skills"');
-    expect(html).toContain('TypeScript:10,React:9,Next.js:8,Docker:7,PostgreSQL:6');
+    expect(html).toContain('id="skills-list"');
+    expect(html).toContain('id="add-skill"');
+    // Skills render as simple name + level rows instead of a comma-separated field.
+    expect(html).not.toContain('id="skills"');
+    expect(html.match(/class="skill-row"/g)).toHaveLength(5);
+    expect(html).toContain('class="skill-name"');
+    expect(html).toContain('class="skill-level"');
+    expect(html).toContain('value="TypeScript"');
+    expect(html).toContain('value="10"');
+    expect(html).toContain('value="PostgreSQL"');
+    expect(html).toContain('id="random-seed"');
+    expect(html).toContain('>Random</button>');
+    expect(html).toContain("getRandomValues");
     expect(html).toContain('prefers-color-scheme: dark');
     expect(html).toContain('Copy README snippet');
 
@@ -426,6 +437,17 @@ describe('preview and routing', () => {
     expect(prefilledHtml).not.toContain('"><script>alert(1)');
     expect(prefilledHtml).toContain('<option value="warm-earth" selected>');
     expect(prefilledHtml).toContain('<option value="dark" selected>');
+    // Even a manual/hybrid URL with no skills keeps one editable row available.
+    expect(prefilledHtml.match(/class="skill-row"/g)).toHaveLength(1);
+
+    const escapedSkill = await app.request(
+      'http://localhost/api/preview?mode=manual&skills=%22%3E%3Cscript%3Ealert(1)%3C/script%3E:8',
+    );
+    const escapedSkillHtml = await escapedSkill.text();
+    expect(escapedSkillHtml).toContain(
+      'value="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"',
+    );
+    expect(escapedSkillHtml).not.toContain('"><script>alert(1)');
   });
 
   it('returns an SVG error for unknown API routes and plain 404 elsewhere', async () => {
