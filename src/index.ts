@@ -7,7 +7,8 @@ import {
 } from './config/schema.js';
 import { THEMES } from './config/themes.js';
 import { packSkills, type PackResult, type WordInput } from './layout/packer.js';
-import { glyphFor, type FontKey } from './render/font-loader.js';
+import { defaultNodeFonts } from './adapters/font-node.js';
+import type { FontKey } from './adapters/font.js';
 import { renderSvg } from './render/svg-builder.js';
 
 export { ConfigError, loadConfigFile, parseConfigText, parseSkillsDocument } from './config/schema.js';
@@ -84,7 +85,7 @@ export function generateCloud(doc: SkillsDocument, options: GenerateOptions = {}
       text: skill.name,
       level: skill.level,
       font,
-      glyph: glyphFor(font, skill.name),
+      glyph: defaultNodeFonts().glyphFor(font, skill.name),
     };
   });
 

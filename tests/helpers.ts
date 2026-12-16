@@ -1,5 +1,8 @@
+import { createNodeFontProvider } from '../src/adapters/font-node.js';
+import type { FontKey } from '../src/adapters/font.js';
 import type { Placement, WordInput } from '../src/layout/packer.js';
-import { glyphFor, type FontKey } from '../src/render/font-loader.js';
+
+const fonts = createNodeFontProvider();
 
 /** The 11-skill example from skills.yml. */
 export const SAMPLE_SKILLS: readonly [string, number][] = [
@@ -24,7 +27,7 @@ export function makeWords(
     text,
     level,
     font,
-    glyph: glyphFor(font, text),
+    glyph: fonts.glyphFor(font, text),
   }));
 }
 

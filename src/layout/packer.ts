@@ -1,4 +1,4 @@
-import type { FontKey, GlyphInfo } from '../render/font-loader.js';
+import type { FontKey, GlyphInfo } from '../adapters/font.js';
 import { round } from '../util.js';
 import { mulberry32, shuffle, type Rng } from './prng.js';
 import {

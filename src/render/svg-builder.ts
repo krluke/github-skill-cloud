@@ -1,7 +1,7 @@
 import type { Palette } from '../config/themes.js';
 import type { Placement } from '../layout/packer.js';
 import { escapeXml, fmt } from '../util.js';
-import { FONT_FAMILIES, REFERENCE_SIZE } from './font-loader.js';
+import { FONT_FAMILIES, REFERENCE_SIZE } from '../adapters/font.js';
 
 export type OutputMode = 'path' | 'text';
 
