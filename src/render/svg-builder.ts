@@ -1,7 +1,8 @@
 import type { Palette } from '../config/themes.js';
 import type { Placement } from '../layout/packer.js';
-import { escapeXml, fmt } from '../util.js';
+import { escapeXml } from '../util.js';
 import { FONT_FAMILIES, REFERENCE_SIZE } from '../adapters/font.js';
+import { formatCoord, formatScale } from './optimizer.js';
 
 export type OutputMode = 'path' | 'text';
 
@@ -20,13 +21,13 @@ function scaleFor(placement: Placement): number {
 
 function placementTransform(placement: Placement): string {
   const { cx, cy, width, height, angle } = placement;
-  const scale = fmt(scaleFor(placement), 4);
+  const scale = formatScale(scaleFor(placement));
   if (angle === 0) {
-    return `translate(${fmt(cx - width / 2)} ${fmt(cy - height / 2)}) scale(${scale})`;
+    return `translate(${formatCoord(cx - width / 2)} ${formatCoord(cy - height / 2)}) scale(${scale})`;
   }
   return (
-    `translate(${fmt(cx)} ${fmt(cy)}) rotate(${angle}) ` +
-    `translate(${fmt(-width / 2)} ${fmt(-height / 2)}) scale(${scale})`
+    `translate(${formatCoord(cx)} ${formatCoord(cy)}) rotate(${angle}) ` +
+    `translate(${formatCoord(-width / 2)} ${formatCoord(-height / 2)}) scale(${scale})`
   );
 }
 
@@ -77,15 +78,15 @@ export function renderSvg(placements: readonly Placement[], options: RenderOptio
     lines.push('  <g>');
     for (const placement of placements) {
       const scale = scaleFor(placement);
-      const baseline = fmt(placement.glyph.baseline * scale - placement.height / 2);
+      const baseline = formatCoord(placement.glyph.baseline * scale - placement.height / 2);
       const fill = palette[placement.colorSlot] ?? palette[3];
       const transform =
         placement.angle === 0
-          ? `translate(${fmt(placement.cx)} ${fmt(placement.cy)})`
-          : `translate(${fmt(placement.cx)} ${fmt(placement.cy)}) rotate(${placement.angle})`;
+          ? `translate(${formatCoord(placement.cx)} ${formatCoord(placement.cy)})`
+          : `translate(${formatCoord(placement.cx)} ${formatCoord(placement.cy)}) rotate(${placement.angle})`;
       lines.push(
-        `    <text transform="${transform}" x="${fmt(-placement.width / 2)}" y="${baseline}" ` +
-          `font-family="${FONT_FAMILIES[placement.font]}" font-size="${fmt(placement.size)}" ` +
+        `    <text transform="${transform}" x="${formatCoord(-placement.width / 2)}" y="${baseline}" ` +
+          `font-family="${FONT_FAMILIES[placement.font]}" font-size="${formatCoord(placement.size)}" ` +
           `font-weight="700" fill="${fill}">${escapeXml(placement.text)}</text>`,
       );
     }
