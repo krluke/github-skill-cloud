@@ -143,7 +143,7 @@ A single GraphQL query fetches up to 100 owned repositories (newest first) with 
 
 - Font sizes follow a power scale: `14 + (0.18*height - 14) * ((level - 1)/9)^1.6`.
 - Words are sorted largest-first and packed with a canvas-free Axis-Aligned Bounding Box (AABB) spiral packer using a spatial hash grid; words at level ≥ 8 prefer horizontal orientation, lower levels use a 65:35 horizontal bias.
-- Boundaries are enforced with a rectangle or ellipse mask with 16px padding; placed words keep a small gutter. With fewer than 15 skills, small 11–16px echo words fill leftover space to about 52% coverage.
+- Boundaries are enforced with a rectangle or ellipse mask with 16px padding; placed words keep a tight 2px gutter. With fewer than 15 skills, small 11–16px echo words fill gaps inside a compact halo around the primary cluster rather than stretching to the canvas edges. The finished cloud is centered on the canvas, leaving intentional margins instead of forcing full-width coverage.
 - Glyphs are parsed from bundled WOFF fonts once per isolate, cached by `(font, word)`, and emitted once as reusable `<path>` definitions referenced with `<use>`. Output is deterministic for a given query and seed.
 - Palettes are checked by the test suite for WCAG contrast against `#ffffff` (light) and `#0d1117` (dark); muted palette entries were lightness-adjusted in the same hue where needed for AA compliance.
 
