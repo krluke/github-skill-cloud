@@ -18,8 +18,12 @@ import { round } from './util.js';
 
 export const DEFAULT_SEED = 42;
 export const MAX_SEED = 0xffffffff;
-/** Visual height of a Devicon icon/wordmark relative to REFERENCE_SIZE. */
-export const ASSET_REFERENCE_HEIGHT = 96;
+/**
+ * Reference height of a trimmed Devicon icon/wordmark at REFERENCE_SIZE.
+ * Placements scale this by the same level-driven size used for text, so a
+ * level-10 image is ~5.4x taller than a level-1 image on a 420px canvas.
+ */
+export const ASSET_REFERENCE_HEIGHT = 100;
 /** Gap between an icon and its accompanying text image/label at REFERENCE_SIZE. */
 export const ASSET_REFERENCE_GAP = 12;
 

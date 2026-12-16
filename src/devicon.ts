@@ -1,4 +1,9 @@
 import { DEVICON_ALT_ALIASES, DEVICON_CATALOG } from './devicon-data.js';
+import {
+  computeSvgContentBounds,
+  parseViewBox,
+  type SvgBounds,
+} from './svg-bounds.js';
 
 export const DEVICON_VERSION = 'v2.18.0';
 export const DEVICON_ICON_BASE_URL = `https://cdn.jsdelivr.net/gh/devicons/devicon@${DEVICON_VERSION}/icons`;
@@ -31,9 +36,12 @@ export interface LoadedDeviconAsset {
   slug: string;
   variant: string;
   viewBox: string;
+  /** ViewBox width and height in user units. */
   width: number;
   height: number;
-  /** width / height from the SVG viewBox. */
+  /** Visual bounds in SVG user coordinates (trimmed, or the full viewBox). */
+  bounds: SvgBounds;
+  /** Visual width / height (from trimmed bounds when available). */
   aspectRatio: number;
   /** Inner SVG markup, without the outer <svg> element. */
   body: string;
@@ -345,6 +353,9 @@ export function parseDeviconSvg(
     .replace(/<foreignObject\b[\s\S]*?<\/foreignObject>/gi, '')
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*')/gi, '')
+    // Devicon SVGs that use <use> may rely on xmlns:xlink declared on their
+    // root; the embedded fragment keeps the outer document root, so use href.
+    .replace(/\bxlink:href\s*=/gi, 'href=')
     .trim();
   if (!rawBody) return null;
   const prefix = `dv-${slug}-${variant}`.replace(/[^a-zA-Z0-9_-]/g, '-');
@@ -357,26 +368,27 @@ export function parseDeviconSvg(
   let width = widthMatch ? Number(widthMatch[1]) : 0;
   let height = heightMatch ? Number(heightMatch[1]) : 0;
 
-  const viewBoxNumbers = viewBox
-    .split(/[\s,]+/)
-    .map((value) => Number(value))
-    .filter((value) => Number.isFinite(value));
-  if (viewBoxNumbers.length === 4) {
-    width = Math.abs(viewBoxNumbers[2]!) || width;
-    height = Math.abs(viewBoxNumbers[3]!) || height;
+  const parsedViewBox = viewBox ? parseViewBox(viewBox) : null;
+  if (parsedViewBox) {
+    width = parsedViewBox.width;
+    height = parsedViewBox.height;
   }
   if (!(width > 0) || !(height > 0)) {
     width = width > 0 ? width : 128;
     height = height > 0 ? height : 128;
   }
   if (!viewBox) viewBox = `0 0 ${width} ${height}`;
+  const viewBoxBounds: SvgBounds = parsedViewBox ?? { x: 0, y: 0, width, height };
+  const contentBounds = computeSvgContentBounds(body);
+  const bounds = contentBounds ?? viewBoxBounds;
   return {
     slug,
     variant,
     viewBox,
     width,
     height,
-    aspectRatio: width / height,
+    bounds,
+    aspectRatio: bounds.width / bounds.height,
     body,
   };
 }

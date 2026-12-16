@@ -46,11 +46,14 @@ function artworkItemSvg(item: ArtworkItem, fill: string, mode: OutputMode): stri
       `${escapeXml(item.text)}</text>`
     );
   }
-  const scaleX = formatScale(item.width / item.asset.width);
-  const scaleY = formatScale(item.height / item.asset.height);
+  const { bounds } = item.asset;
+  const scaleX = item.width / bounds.width;
+  const scaleY = item.height / bounds.height;
+  const offsetX = item.x - bounds.x * scaleX;
+  const offsetY = item.y - bounds.y * scaleY;
   return (
-    `<g transform="translate(${formatCoord(item.x)} ${formatCoord(item.y)}) ` +
-    `scale(${scaleX} ${scaleY})">${item.asset.body}</g>`
+    `<g transform="translate(${formatCoord(offsetX)} ${formatCoord(offsetY)}) ` +
+    `scale(${formatScale(scaleX)} ${formatScale(scaleY)})">${item.asset.body}</g>`
   );
 }
 

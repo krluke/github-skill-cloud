@@ -146,7 +146,7 @@ A single GraphQL query fetches up to 100 owned repositories (newest first) with 
 - Words are sorted largest-first and packed with a canvas-free Axis-Aligned Bounding Box (AABB) spiral packer using a spatial hash grid; words at level ≥ 8 prefer horizontal orientation, lower levels use a 65:35 horizontal bias.
 - Boundaries are enforced with a rectangle or ellipse mask with 16px padding; placed words keep a tight 2px gutter. Each skill is rendered exactly once—no duplicate or echo words are generated. If a skill does not fit at its computed size, it gets a single smaller fallback placement (11–16px) inside a compact halo around the primary cluster. The finished cloud is centered on the canvas, leaving intentional margins instead of forcing full-width coverage.
 - Glyphs are parsed from bundled WOFF fonts once per isolate, cached by `(font, word)`, and emitted once as reusable `<path>` definitions referenced with `<use>`. Output is deterministic for a given query and seed.
-- Selected Devicon icons and wordmarks are fetched from the pinned `v2.18.0` jsDelivr CDN, stripped of scripts/event handlers, id/class namespaced to avoid collisions, and embedded inline so the returned SVG stays self-contained. Icon + Default text renders the icon next to the outlined skill name; missing CDN assets fall back to the plain text rendering.
+- Selected Devicon icons and wordmarks are fetched from the pinned `v2.18.0` jsDelivr CDN, stripped of scripts/event handlers, id/class namespaced to avoid collisions, and embedded inline so the returned SVG stays self-contained. Their built-in SVG whitespace is trimmed to tight geometry bounds so padded logos and wordmarks don't render smaller than full-bleed icons at the same level. Artwork height uses the same level-driven size scale as text (14px at level 1 up to 18% of canvas height at level 10), so a level-10 image is about 5.4× taller than a level-1 image on a 420px canvas. Icon + Default text renders the icon next to the outlined skill name; missing CDN assets fall back to the plain text rendering.
 - Palettes are checked by the test suite for WCAG contrast against `#ffffff` (light) and `#0d1117` (dark); muted palette entries were lightness-adjusted in the same hue where needed for AA compliance.
 
 ## Environment Variables
@@ -199,6 +199,7 @@ github-skill-cloud/
 │   ├── core.ts                    # Runtime-agnostic packing + rendering pipeline
 │   ├── devicon.ts                 # Devicon catalog lookup, SVG parsing, and CDN asset provider
 │   ├── devicon-data.ts            # Generated Devicon v2.18.0 variant metadata
+│   ├── svg-bounds.ts              # Lightweight SVG geometry bounds for tight artwork normalization
 │   ├── entrypoints/
 │   │   ├── worker.ts              # Cloudflare Workers entrypoint (bundled fonts)
 │   │   └── node.ts                # Docker / Node.js entrypoint

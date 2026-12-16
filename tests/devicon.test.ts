@@ -130,13 +130,15 @@ describe('Devicon SVG parsing', () => {
       'original',
     );
     expect(asset).not.toBeNull();
+    // Geometry is 10x10 inside a 128x64 viewBox, so visual bounds are tight.
     expect(asset).toMatchObject({
       slug: 'sample',
       variant: 'original',
       viewBox: '0 0 128 64',
       width: 128,
       height: 64,
-      aspectRatio: 2,
+      bounds: { x: 0, y: 0, width: 10, height: 10 },
+      aspectRatio: 1,
     });
     expect(asset!.body).not.toContain('<script');
     expect(asset!.body).not.toContain('onclick');
@@ -147,9 +149,32 @@ describe('Devicon SVG parsing', () => {
     expect(asset!.body).toContain('.dv-sample-original-cls-1{fill:url(#dv-sample-original-a)}');
   });
 
+  it('rewrites xlink:href references for self-contained embedding', () => {
+    const asset = parseDeviconSvg(
+      '<svg viewBox="0 0 10 10"><defs><path id="p" d="M0 0h5v5z"/></defs>' +
+        '<use xlink:href="#p" x="1" y="1"/></svg>',
+      'links',
+      'original',
+    )!;
+    expect(asset.body).not.toContain('xlink:href');
+    expect(asset.body).toContain('href="#dv-links-original-p"');
+  });
+
   it('rejects markup without an SVG body', () => {
     expect(parseDeviconSvg('<div>nope</div>', 'sample', 'original')).toBeNull();
     expect(parseDeviconSvg('<svg viewBox="0 0 10 10"></svg>', 'sample', 'original')).toBeNull();
+  });
+
+  it('trims built-in SVG padding so wordmarks and icons size consistently', () => {
+    // A horizontal logo occupying only the middle of a 128x128 viewBox.
+    const asset = parseDeviconSvg(
+      '<svg viewBox="0 0 128 128"><defs><clipPath id="c"><rect width="128" height="128"/></clipPath></defs>' +
+        '<path d="M20 50h88v20H20z"/></svg>',
+      'padded',
+      'original',
+    )!;
+    expect(asset.bounds).toEqual({ x: 20, y: 50, width: 88, height: 20 });
+    expect(asset.aspectRatio).toBeCloseTo(4.4, 6);
   });
 
   it('fetches and caches Devicon assets from the configured base URL', async () => {

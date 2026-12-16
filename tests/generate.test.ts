@@ -22,6 +22,14 @@ function fills(svg: string): string[] {
   return [...svg.matchAll(/fill="([^"]+)"/g)].map((match) => match[1]!);
 }
 
+function assetsFixture(slug: string): LoadedDeviconAsset {
+  return parseDeviconSvg(
+    '<svg viewBox="0 0 128 128"><rect width="128" height="128"/></svg>',
+    slug,
+    'original',
+  )!;
+}
+
 describe('generateCloud', () => {
   it('renders light and dark SVGs with identical geometry and different palettes', () => {
     const result = generateCloud(doc);
@@ -232,6 +240,58 @@ describe('generateCloud', () => {
     expect(text.svg).toContain('id="dv-react-original-atom"');
     // Wordmark replaces the React text label entirely.
     expect(text.svg).not.toContain('>React</text>');
+  });
+
+  it('sizes trimmed artwork strictly by level and normalizes viewBox padding', () => {
+    const fonts = createNodeFontProvider();
+    const padded = parseDeviconSvg(
+      '<svg viewBox="0 0 128 128"><rect x="32" y="48" width="64" height="32"/></svg>',
+      'react',
+      'original',
+    )!;
+    // Tight bounds are 64x32 (aspect 2), so scaling to a 200x100 artwork box
+    // needs a 3.125x inner scale rather than the raw 1.5625x viewBox scale.
+    const assets = new Map<string, LoadedDeviconAsset>([
+      ['react:original', padded],
+      ['typescript:original', assetsFixture('typescript')],
+    ]);
+    const render = (skills: Array<{ name: string; level: number; icon: string }>) =>
+      renderScheme({
+        skills,
+        config: {
+          width: 840,
+          height: 420,
+          theme: 'coral-navy',
+          shape: 'rectangle',
+          font: 'condensed',
+          fillGaps: false,
+          outputMode: 'path',
+        },
+        scheme: 'light',
+        fonts,
+        assets,
+      }).svg;
+
+    const high = render([{ name: 'React', level: 10, icon: 'original' }]);
+    const low = render([{ name: 'React', level: 5, icon: 'original' }]);
+    const placements = [...high.matchAll(/<g transform="translate\([^)]+\) scale\(([\d.]+)\)">/g)].map(
+      (match) => Number(match[1]),
+    );
+    expect(placements).toEqual([0.756]);
+    expect([...low.matchAll(/<g transform="translate\([^)]+\) scale\(([\d.]+)\)">/g)].map(
+      (match) => Number(match[1]),
+    )).toEqual([0.3083]);
+    // The padded 64x32 geometry fills the 2:1 artwork box (inner scale = 3.125).
+    expect(high).toContain('scale(3.125 3.125)');
+
+    // Same level: a full-bleed square asset and the 2:1 asset share the same
+    // outer level scale, with only their intrinsic aspect ratios differing.
+    const sameLevel = render([
+      { name: 'TypeScript', level: 8, icon: 'original' },
+      { name: 'React', level: 8, icon: 'original' },
+    ]);
+    const outer = [...sameLevel.matchAll(/scale\(([\d.]+)\)"><g /g)].map((match) => match[1]);
+    expect(outer).toEqual(['0.552', '0.552']);
   });
 
   it('rejects invalid seeds', () => {
