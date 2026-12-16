@@ -3,3 +3,8 @@ dist/
 coverage/
 *.tsbuildinfo
 .DS_Store
+.wrangler/
+.dev.vars
+.env
+.env.*
+!.env.example
