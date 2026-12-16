@@ -106,6 +106,20 @@ function svgErrorResponse(
   });
 }
 
+function jsonErrorResponse(
+  message: string,
+  status: number,
+  title = 'Request failed',
+): Response {
+  return new Response(JSON.stringify({ error: message, title }), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
 function toCloudConfig(query: ParsedQuery): CloudConfig {
   return {
     width: query.width,
@@ -440,6 +454,8 @@ function previewHtml(requestUrl: string): string {
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .field { display: grid; gap: 4px; font-size: 12px; font-weight: 600; }
   .field-head { display: flex; align-items: center; justify-content: space-between; }
+  .field-hint { margin: 0; min-height: 16px; font-size: 12px; font-weight: 400; color: #57606a; }
+  .field-hint.error { color: #cf222e; }
   .icon-btn { padding: 2px 9px; line-height: 1.4; background: #f6f8fa; color: #1f2328; border: 1px solid #d0d7de; }
   .skill-rows { display: grid; gap: 8px; }
   .skill-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) 58px; gap: 6px; align-items: center; padding: 8px; border: 1px solid #eaeef2; border-radius: 8px; }
@@ -471,6 +487,7 @@ function previewHtml(requestUrl: string): string {
       <label>GitHub username
         <input id="username" value="${escapeXml(username)}" placeholder="octocat">
       </label>
+      <p id="skills-status" class="field-hint" role="status" aria-live="polite"></p>
       <div class="field">
         <div class="field-head">
           <span>Skills</span>
@@ -550,11 +567,11 @@ function previewHtml(requestUrl: string): string {
     if (mode !== 'auto') {
       var skills = collectSkills();
       if (skills) params.set('skills', skills);
-      var icons = collectAssets('icon');
-      if (icons) params.set('icons', icons);
-      var texts = collectAssets('text');
-      if (texts) params.set('texts', texts);
     }
+    var icons = collectAssets('icon');
+    if (icons) params.set('icons', icons);
+    var texts = collectAssets('text');
+    if (texts) params.set('texts', texts);
     params.set('theme', document.getElementById('theme').value);
     params.set('scheme', document.getElementById('scheme').value);
     params.set('shape', document.getElementById('shape').value);
@@ -570,6 +587,16 @@ function previewHtml(requestUrl: string): string {
   var snippet = document.getElementById('snippet');
   var preview = document.getElementById('preview');
   var skillsList = document.getElementById('skills-list');
+  var usernameInput = document.getElementById('username');
+  var modeSelect = document.getElementById('mode');
+  var topicsInput = document.getElementById('topics');
+  var forksInput = document.getElementById('forks');
+  var statusEl = document.getElementById('skills-status');
+  var loadTimer = null;
+  var loadSeq = 0;
+  var loadedKey = '';
+  var loadedSkills = null;
+  var loadedUsername = '';
   function collectSkills() {
     var parts = [];
     skillsList.querySelectorAll('.skill-row').forEach(function (row) {
@@ -638,6 +665,208 @@ function previewHtml(requestUrl: string): string {
     skillsList.appendChild(row);
     return row.querySelector('.skill-name');
   }
+  function setStatus(message, isError) {
+    if (!statusEl) return;
+    statusEl.textContent = message || '';
+    statusEl.classList.toggle('error', !!isError);
+  }
+  function ensureEditableMode() {
+    if (modeSelect.value === 'auto' && usernameInput.value.trim()) {
+      modeSelect.value = 'manual';
+    }
+  }
+  function hasOption(select, value) {
+    for (var i = 0; i < select.options.length; i += 1) {
+      if (select.options[i].value === value) return true;
+    }
+    return false;
+  }
+  function setSkillNameValue(select, value) {
+    if (!hasOption(select, value)) {
+      var option = document.createElement('option');
+      option.value = value;
+      option.textContent = value;
+      select.appendChild(option);
+    }
+    select.value = value;
+  }
+  function snapshotAssetState() {
+    var state = {};
+    skillsList.querySelectorAll('.skill-row').forEach(function (row) {
+      var name = row.querySelector('.skill-name').value.trim().toLowerCase();
+      if (!name) return;
+      state[name] = {
+        iconChecked: row.querySelector('.icon-toggle').checked,
+        iconValue: row.querySelector('.icon-select').value || 'default',
+        textChecked: row.querySelector('.text-toggle').checked,
+        textValue: row.querySelector('.text-select').value || 'default'
+      };
+    });
+    return state;
+  }
+  function collectExistingSkills() {
+    var items = [];
+    skillsList.querySelectorAll('.skill-row').forEach(function (row) {
+      var name = row.querySelector('.skill-name').value.trim();
+      if (!name) return;
+      var level = Number(row.querySelector('.skill-level').value);
+      items.push({ name: name, level: level >= 1 && level <= 10 ? level : 5 });
+    });
+    return items;
+  }
+  function clampLevel(level) {
+    var number = Math.round(Number(level));
+    if (!isFinite(number) || number < 1) return 1;
+    if (number > 10) return 10;
+    return number;
+  }
+  function sortSkills(a, b) {
+    if (b.level !== a.level) return b.level - a.level;
+    var byName = a.name.localeCompare(b.name, 'en', { sensitivity: 'base' });
+    return byName !== 0 ? byName : a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+  }
+  function replaceSkillRows(rows) {
+    var saved = snapshotAssetState();
+    skillsList.innerHTML = '';
+    rows.forEach(function (item) {
+      var row = rowTemplate.content.firstElementChild.cloneNode(true);
+      setSkillNameValue(row.querySelector('.skill-name'), item.name);
+      row.querySelector('.skill-level').value = String(clampLevel(item.level));
+      skillsList.appendChild(row);
+      syncRowAssets(row, true);
+      var prior = saved[item.name.trim().toLowerCase()];
+      var iconToggle = row.querySelector('.icon-toggle');
+      var iconSelect = row.querySelector('.icon-select');
+      var textToggle = row.querySelector('.text-toggle');
+      var textSelect = row.querySelector('.text-select');
+      if (prior) {
+        iconToggle.checked = !!prior.iconChecked;
+        iconSelect.value = hasOption(iconSelect, prior.iconValue) ? prior.iconValue : 'default';
+        textToggle.checked = !!prior.textChecked;
+        textSelect.value = hasOption(textSelect, prior.textValue) ? prior.textValue : 'default';
+      }
+      syncRowAssets(row, false);
+    });
+    if (!skillsList.querySelector('.skill-row')) addSkillRow();
+  }
+  function applyLoadedSkills(skills) {
+    var detected = [];
+    var seenDetected = {};
+    skills.forEach(function (skill) {
+      if (!skill || typeof skill.name !== 'string') return;
+      var name = skill.name.trim();
+      if (!name) return;
+      var key = name.toLowerCase();
+      if (seenDetected[key]) return;
+      seenDetected[key] = true;
+      detected.push({ name: name, level: clampLevel(skill.level) });
+    });
+    var result = [];
+    if (modeSelect.value === 'hybrid') {
+      var existing = collectExistingSkills();
+      var existingByKey = {};
+      existing.forEach(function (item) {
+        var key = item.name.toLowerCase();
+        if (!existingByKey[key]) existingByKey[key] = item;
+      });
+      var seen = {};
+      detected.forEach(function (item) {
+        var key = item.name.toLowerCase();
+        seen[key] = true;
+        var override = existingByKey[key];
+        result.push(override ? { name: override.name, level: override.level } : item);
+      });
+      existing.forEach(function (item) {
+        var key = item.name.toLowerCase();
+        if (seen[key]) return;
+        seen[key] = true;
+        result.push(item);
+      });
+    } else {
+      result = detected;
+    }
+    result.sort(sortSkills);
+    replaceSkillRows(result);
+  }
+  function setLoadedStatus(username) {
+    var count = loadedSkills ? loadedSkills.length : 0;
+    setStatus(
+      'Loaded ' + count + ' skill' + (count === 1 ? '' : 's') +
+        ' from @' + (username || loadedUsername || usernameInput.value.trim()) + '.',
+      false
+    );
+  }
+  function loadUsernameSkills(reapplyLoaded) {
+    var username = usernameInput.value.trim();
+    if (!username) return Promise.resolve(false);
+    var key = username.toLowerCase() + '|' + topicsInput.checked + '|' + forksInput.checked;
+    if (key === loadedKey && loadedSkills) {
+      if (reapplyLoaded) {
+        applyLoadedSkills(loadedSkills);
+        setLoadedStatus(loadedUsername);
+        update();
+      }
+      return Promise.resolve(true);
+    }
+    var seq = ++loadSeq;
+    setStatus('Loading skills from @' + username + '…', false);
+    var url = base + '/skills?username=' + encodeURIComponent(username) +
+      '&topics=' + (topicsInput.checked ? 'true' : 'false') +
+      '&forks=' + (forksInput.checked ? 'true' : 'false');
+    return fetch(url)
+      .then(function (response) {
+        return response.json().catch(function () { return {}; }).then(function (data) {
+          return { ok: response.ok, status: response.status, data: data };
+        });
+      })
+      .then(function (result) {
+        if (seq !== loadSeq) return false;
+        if (!result.ok) {
+          var message = result.data && result.data.error
+            ? result.data.error
+            : 'Could not load GitHub skills (HTTP ' + result.status + ').';
+          setStatus(message, true);
+          update();
+          return false;
+        }
+        var skills = result.data && Array.isArray(result.data.skills) ? result.data.skills : [];
+        loadedKey = key;
+        loadedSkills = skills;
+        loadedUsername = result.data && result.data.username ? result.data.username : username;
+        applyLoadedSkills(skills);
+        setLoadedStatus(loadedUsername);
+        update();
+        return true;
+      })
+      .catch(function () {
+        if (seq !== loadSeq) return false;
+        setStatus('Could not reach the skills endpoint.', true);
+        update();
+        return false;
+      });
+  }
+  function scheduleUsernameLoad(delay) {
+    if (loadTimer) {
+      clearTimeout(loadTimer);
+      loadTimer = null;
+    }
+    var username = usernameInput.value.trim();
+    if (!username) {
+      loadSeq += 1;
+      loadedKey = '';
+      loadedSkills = null;
+      loadedUsername = '';
+      setStatus('', false);
+      update();
+      return;
+    }
+    if (modeSelect.value === 'manual') return;
+    setStatus('Loading skills from @' + username + '…', false);
+    loadTimer = setTimeout(function () {
+      loadTimer = null;
+      loadUsernameSkills();
+    }, delay);
+  }
   function hasReadyInput() {
     var mode = document.getElementById('mode').value;
     if (mode !== 'manual' && !document.getElementById('username').value.trim()) return false;
@@ -668,15 +897,71 @@ function previewHtml(requestUrl: string): string {
       '</picture>\\n\\n' +
       '![GitHub Skill Cloud](' + light + ')';
   }
-  document.querySelectorAll('input:not(.skill-name):not(.skill-level):not(.icon-toggle):not(.text-toggle), select:not(.skill-name):not(.skill-level):not(.icon-select):not(.text-select)').forEach(function (el) {
+  document.querySelectorAll('input:not(.skill-name):not(.skill-level):not(.icon-toggle):not(.text-toggle):not(#username):not(#topics):not(#forks), select:not(.skill-name):not(.skill-level):not(.icon-select):not(.text-select):not(#mode)').forEach(function (el) {
     el.addEventListener(el.type === 'number' || el.type === 'text' || el.tagName === 'INPUT' && !el.type ? 'input' : 'change', update);
   });
+  usernameInput.addEventListener('input', function () {
+    if (modeSelect.value === 'manual' && usernameInput.value.trim()) {
+      modeSelect.value = 'auto';
+    }
+    scheduleUsernameLoad(450);
+  });
+  usernameInput.addEventListener('change', function () {
+    if (modeSelect.value === 'manual' && usernameInput.value.trim()) {
+      modeSelect.value = 'auto';
+    }
+    if (loadTimer) {
+      clearTimeout(loadTimer);
+      loadTimer = null;
+    }
+    if (!usernameInput.value.trim()) {
+      scheduleUsernameLoad(0);
+      return;
+    }
+    loadUsernameSkills();
+  });
+  modeSelect.addEventListener('change', function () {
+    var hadPending = false;
+    if (loadTimer) {
+      clearTimeout(loadTimer);
+      loadTimer = null;
+      hadPending = true;
+    }
+    var username = usernameInput.value.trim();
+    if (modeSelect.value === 'manual') {
+      if (hadPending) setStatus('', false);
+      update();
+      return;
+    }
+    if (!username) {
+      update();
+      return;
+    }
+    // Re-apply already fetched skills so auto resets and hybrid merges take effect.
+    loadUsernameSkills(true);
+  });
+  function onSourceFilterChange() {
+    if (loadTimer) {
+      clearTimeout(loadTimer);
+      loadTimer = null;
+    }
+    if (modeSelect.value !== 'manual' && usernameInput.value.trim()) {
+      loadUsernameSkills();
+      return;
+    }
+    update();
+  }
+  topicsInput.addEventListener('change', onSourceFilterChange);
+  forksInput.addEventListener('change', onSourceFilterChange);
   skillsList.addEventListener('change', function (event) {
     var target = event.target;
     var row = target.closest('.skill-row');
     if (row) {
       if (target.classList.contains('skill-name')) {
         syncRowAssets(row, true);
+        ensureEditableMode();
+      } else if (target.classList.contains('skill-level')) {
+        ensureEditableMode();
       } else if (target.classList.contains('icon-toggle') || target.classList.contains('text-toggle')) {
         syncRowAssets(row, false);
       }
@@ -689,9 +974,11 @@ function previewHtml(requestUrl: string): string {
     var row = button.closest('.skill-row');
     if (row) row.remove();
     if (!skillsList.querySelector('.skill-row')) addSkillRow();
+    ensureEditableMode();
     update();
   });
   document.getElementById('add-skill').addEventListener('click', function () {
+    ensureEditableMode();
     addSkillRow().focus();
     update();
   });
@@ -708,7 +995,11 @@ function previewHtml(requestUrl: string): string {
   document.getElementById('copy').addEventListener('click', function () {
     if (navigator.clipboard) navigator.clipboard.writeText(snippet.textContent || '');
   });
-  update();
+  if (modeSelect.value !== 'manual' && usernameInput.value.trim()) {
+    loadUsernameSkills();
+  } else {
+    update();
+  }
 })();
 </script>
 </body>
@@ -744,6 +1035,55 @@ export function createApp(options: AppOptions): Hono<{ Bindings: AppEnv }> {
       clients.set(key, client);
     }
     return client;
+  };
+
+  type GitHubReposResult =
+    | { ok: true; repos: RawRepo[] }
+    | { ok: false; status: number; message: string; title: string };
+
+  const loadGitHubRepos = async (
+    username: string,
+    env: AppEnv | undefined,
+  ): Promise<GitHubReposResult> => {
+    const dataKey = `${GITHUB_DATA_KEY_PREFIX}${username}`;
+    const cachedData = await safeCacheGet(cache, dataKey);
+    let repos = cachedData ? parseRawRepos(cachedData) : null;
+    if (!repos) {
+      try {
+        repos = await resolveClient(env).fetchRepos(username);
+      } catch (error) {
+        if (error instanceof GitHubNotFoundError) {
+          return { ok: false, status: 404, message: error.message, title: 'GitHub user not found' };
+        }
+        if (error instanceof GitHubRateLimitError) {
+          return {
+            ok: false,
+            status: 503,
+            message: error.message,
+            title: 'GitHub rate limit reached',
+          };
+        }
+        if (error instanceof GitHubAuthError) {
+          return {
+            ok: false,
+            status: 503,
+            message: `${error.message}. Use ?mode=manual&skills=Name:Level for manual mode.`,
+            title: 'GitHub is not configured',
+          };
+        }
+        if (error instanceof GitHubError) {
+          return { ok: false, status: error.status, message: error.message, title: 'GitHub request failed' };
+        }
+        return {
+          ok: false,
+          status: 502,
+          message: 'GitHub API could not be reached. Please try again shortly.',
+          title: 'GitHub request failed',
+        };
+      }
+      await safeCacheSet(cache, dataKey, JSON.stringify(repos), DATA_TTL_SECONDS);
+    }
+    return { ok: true, repos };
   };
 
   const handler = async (c: {
@@ -782,41 +1122,16 @@ export function createApp(options: AppOptions): Hono<{ Bindings: AppEnv }> {
       skills = query.skills ?? [];
     } else {
       const username = query.username!;
-      const dataKey = `${GITHUB_DATA_KEY_PREFIX}${username}`;
-      const cachedData = await safeCacheGet(cache, dataKey);
-      let repos = cachedData ? parseRawRepos(cachedData) : null;
-      if (!repos) {
-        try {
-          repos = await resolveClient(c.env).fetchRepos(username);
-        } catch (error) {
-          if (error instanceof GitHubNotFoundError) {
-            return svgErrorResponse(error.message, 404, hints, 'GitHub user not found');
-          }
-          if (error instanceof GitHubRateLimitError) {
-            return svgErrorResponse(error.message, 503, hints, 'GitHub rate limit reached');
-          }
-          if (error instanceof GitHubAuthError) {
-            return svgErrorResponse(
-              `${error.message}. Use ?mode=manual&skills=Name:Level for manual mode.`,
-              503,
-              hints,
-              'GitHub is not configured',
-            );
-          }
-          if (error instanceof GitHubError) {
-            return svgErrorResponse(error.message, error.status, hints, 'GitHub request failed');
-          }
-          return svgErrorResponse(
-            'GitHub API could not be reached. Please try again shortly.',
-            502,
-            hints,
-            'GitHub request failed',
-          );
-        }
-        await safeCacheSet(cache, dataKey, JSON.stringify(repos), DATA_TTL_SECONDS);
+      const reposResult = await loadGitHubRepos(username, c.env);
+      if (!reposResult.ok) {
+        return svgErrorResponse(
+          reposResult.message,
+          reposResult.status,
+          hints,
+          reposResult.title,
+        );
       }
-
-      skills = aggregateRepos(repos, {
+      skills = aggregateRepos(reposResult.repos, {
         includeForks: query.forks,
         includeTopics: query.topics,
         manual: query.mode === 'hybrid' ? query.skills : undefined,
@@ -878,6 +1193,59 @@ export function createApp(options: AppOptions): Hono<{ Bindings: AppEnv }> {
       200,
       {
         'Cache-Control': 'no-store',
+      },
+    );
+  });
+
+  app.get('/api/skills', async (c) => {
+    const raw = searchParamsToObject(new URL(c.req.url).searchParams);
+    let query: ParsedQuery;
+    try {
+      if (!raw.username || raw.username.trim().length === 0) {
+        throw new QueryError(['username is required']);
+      }
+      const input: Record<string, unknown> = { mode: 'auto', username: raw.username };
+      if (raw.topics !== undefined) input.topics = raw.topics;
+      if (raw.forks !== undefined) input.forks = raw.forks;
+      query = parseQuery(input);
+    } catch (error) {
+      if (error instanceof QueryError) {
+        return jsonErrorResponse(error.message, 400, 'Invalid request');
+      }
+      return jsonErrorResponse('Could not parse request parameters.', 400, 'Invalid request');
+    }
+
+    const username = query.username!;
+    const reposResult = await loadGitHubRepos(username, c.env);
+    if (!reposResult.ok) {
+      return jsonErrorResponse(reposResult.message, reposResult.status, reposResult.title);
+    }
+    const skills = aggregateRepos(reposResult.repos, {
+      includeForks: query.forks,
+      includeTopics: query.topics,
+    });
+    if (skills.length === 0) {
+      return jsonErrorResponse(
+        `No languages or topics were found for GitHub user "${username}". Try enabling forks or topics, or use manual mode.`,
+        422,
+        'No skills found',
+      );
+    }
+    return new Response(
+      JSON.stringify({
+        username,
+        skills: skills.map((skill) => ({
+          name: skill.name,
+          level: skill.level,
+          category: skill.category,
+        })),
+      }),
+      {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+        },
       },
     );
   });

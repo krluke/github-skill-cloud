@@ -124,9 +124,31 @@ Returns JSON with runtime info, uptime, and the last-known GitHub quota:
 
 `runtime` is `"docker"` for the Node/Bun entrypoint and `"workers"` for Cloudflare Workers. `rateLimit` is `null` until the first GitHub request.
 
+### `GET /api/skills`
+
+JSON helper used by the preview to populate skill boxes. Returns the aggregated skills and 1–10 proficiency levels for a GitHub username, using the same aggregation and cached repository data as `GET /api`:
+
+```text
+GET /api/skills?username=octocat&topics=true&forks=false
+```
+
+```json
+{
+  "username": "octocat",
+  "skills": [
+    { "name": "TypeScript", "level": 10, "category": "language" },
+    { "name": "react", "level": 5, "category": "topic" }
+  ]
+}
+```
+
+Errors use JSON `{ "error": "...", "title": "..." }` with the same status codes as `/api` (`400`, `404`, `422`, `502`, `503`). GitHub lookups require `GITHUB_TOKENS`; without a token the endpoint returns `503` with setup guidance.
+
 ### `GET /api/preview`
 
 A self-contained HTML playground for testing parameters and copying a `<picture>` / Markdown snippet. Skills are edited as skill boxes with an `X` remove button, skill name and level dropdowns, and **Icon** / **Text** checkboxes paired with image variant selectors populated from the [Devicon](https://devicon.dev/) icon set (`v2.18.0`). The skill name dropdown covers the full Devicon catalog (plus a few legacy labels such as `CI/CD`, `Machine Learning`, and `REST`) and accepts any custom skill in a URL. Each image selector defaults to **Default** and stays disabled and grayed out until its checkbox is enabled; skills without a Devicon wordmark only offer **Default** in the Text selector. Checked selections are serialized as `icons` / `texts` query parameters, preloaded when opening a preview URL, and rendered by the API as embedded Devicon SVG artwork (theme palette still applies to default text names). Use the `+` button to add a skill box, and the Seed field's **Random** button to explore layouts.
+
+Entering a GitHub username automatically loads that user's detected skills and levels into the skill boxes. While in `manual` mode, typing a username switches the preview to `auto`; changing **Include repository topics** or **Include forked repositories** refreshes the boxes from GitHub. In `hybrid` mode, detected skills are merged with existing boxes while preserving manual levels as overrides. Editing a skill name/level, adding a box, or removing a box while in `auto` mode switches to `manual` so the visible boxes stay authoritative. Errors such as a missing `GITHUB_TOKENS` value or an unknown username appear in the status line under the username field.
 
 ## How It Works
 

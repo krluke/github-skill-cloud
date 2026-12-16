@@ -543,6 +543,106 @@ describe('GitHub mode, caching, and health', () => {
   });
 });
 
+describe('GET /api/skills', () => {
+  it('returns detected skills and levels, sharing cached raw GitHub data', async () => {
+    const { fetchImpl, mock } = fakeGraphQL();
+    const app = makeApp({ tokens: ['tok-1'], fetchImpl });
+
+    const res = await app.request('http://localhost/api/skills?username=Alice');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(await res.json()).toEqual({
+      username: 'alice',
+      skills: [
+        { name: 'TypeScript', level: 10, category: 'language' },
+        { name: 'docker', level: 5, category: 'topic' },
+        { name: 'react', level: 5, category: 'topic' },
+        { name: 'CSS', level: 1, category: 'language' },
+      ],
+    });
+    expect(mock).toHaveBeenCalledTimes(1);
+
+    // Rendering the SVG for the same user reuses the cached raw repo data.
+    const svgRes = await app.request(apiUrl({ mode: 'auto', username: 'alice' }));
+    expect(svgRes.status).toBe(200);
+    expect(mock).toHaveBeenCalledTimes(1);
+
+    // Topics/forks filters also reuse the cached raw data.
+    const filtered = await app.request(
+      'http://localhost/api/skills?username=alice&topics=false&forks=true',
+    );
+    expect(filtered.status).toBe(200);
+    expect(await filtered.json()).toEqual({
+      username: 'alice',
+      skills: [
+        { name: 'TypeScript', level: 10, category: 'language' },
+        { name: 'Rust', level: 9, category: 'language' },
+        { name: 'CSS', level: 1, category: 'language' },
+      ],
+    });
+    expect(mock).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns JSON errors for invalid requests and GitHub failures', async () => {
+    const missing = await makeApp().request('http://localhost/api/skills');
+    expect(missing.status).toBe(400);
+    expect(missing.headers.get('content-type')).toBe('application/json; charset=utf-8');
+    expect(await missing.json()).toMatchObject({
+      title: 'Invalid request',
+      error: expect.stringContaining('username is required'),
+    });
+
+    const invalid = await makeApp().request(
+      'http://localhost/api/skills?username=bad_name',
+    );
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toMatchObject({
+      title: 'Invalid request',
+      error: expect.stringContaining('not a valid GitHub username'),
+    });
+
+    const badFilter = await makeApp().request(
+      'http://localhost/api/skills?username=alice&topics=maybe',
+    );
+    expect(badFilter.status).toBe(400);
+    expect(await badFilter.json()).toMatchObject({
+      title: 'Invalid request',
+      error: expect.stringContaining('topics'),
+    });
+
+    const noTokens = fakeGraphQL();
+    const auth = await makeApp({ fetchImpl: noTokens.fetchImpl }).request(
+      'http://localhost/api/skills?username=alice',
+    );
+    expect(auth.status).toBe(503);
+    expect(await auth.json()).toMatchObject({
+      title: 'GitHub is not configured',
+      error: expect.stringContaining('GITHUB_TOKENS'),
+    });
+    expect(noTokens.mock).not.toHaveBeenCalled();
+
+    const notFoundFetch = fakeGraphQL({
+      errors: [{ type: 'NOT_FOUND', message: 'Could not resolve to a User' }],
+    });
+    const notFound = await makeApp({
+      tokens: ['t'],
+      fetchImpl: notFoundFetch.fetchImpl,
+    }).request('http://localhost/api/skills?username=ghost');
+    expect(notFound.status).toBe(404);
+    expect(await notFound.json()).toMatchObject({ title: 'GitHub user not found' });
+
+    const emptyFetch = fakeGraphQL({
+      data: { user: { repositories: { nodes: [] } }, rateLimit: null },
+    });
+    const empty = await makeApp({ tokens: ['t'], fetchImpl: emptyFetch.fetchImpl }).request(
+      'http://localhost/api/skills?username=nobody',
+    );
+    expect(empty.status).toBe(422);
+    expect(await empty.json()).toMatchObject({ title: 'No skills found' });
+  });
+});
+
 describe('preview and routing', () => {
   it('serves an interactive preview page and escapes prefilled values', async () => {
     const app = makeApp();
@@ -563,6 +663,8 @@ describe('preview and routing', () => {
     expect(html).not.toContain('Exclude');
     expect(html).toContain('id="add-skill"');
     expect(html).toContain('id="skill-row-template"');
+    expect(html).toContain('id="skills-status"');
+    expect(html).toContain('role="status"');
     // Skills render as name + level dropdown rows instead of a comma-separated field.
     expect(html).not.toContain('id="skills"');
     // The preview starts with a blank slate: one empty skill row, no defaults.
@@ -630,6 +732,19 @@ describe('preview and routing', () => {
     expect(html).toContain("function collectAssets(kind)");
     expect(html).toContain("params.set('icons', icons)");
     expect(html).toContain("params.set('texts', texts)");
+    // Entering a username fetches /api/skills and populates the skill boxes.
+    expect(html).toContain("base + '/skills?username=' + encodeURIComponent(username)");
+    expect(html).toContain('function loadUsernameSkills(reapplyLoaded)');
+    expect(html).toContain('function applyLoadedSkills(skills)');
+    expect(html).toContain('function replaceSkillRows(rows)');
+    expect(html).toContain("modeSelect.value = 'auto'");
+    expect(html).toContain("modeSelect.value = 'manual'");
+    expect(html).toContain("topicsInput.addEventListener('change', onSourceFilterChange)");
+    expect(html).toContain("forksInput.addEventListener('change', onSourceFilterChange)");
+    expect(html).toContain("usernameInput.addEventListener('input'");
+    expect(html).toContain('loadedSkills = skills;');
+    expect(html).toContain("syncRowAssets(row, true)");
+    expect(html).toContain("if (seq !== loadSeq) return false;");
 
     // Prefilled skill rows expose the matching Devicon variants per skill.
     const assets = await app.request(
