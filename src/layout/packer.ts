@@ -62,16 +62,19 @@ export interface PackResult {
 /** Inset from every canvas edge for the rectangle mask. */
 export const MASK_PADDING = 16;
 /** Minimum clear space between two glyph boxes. */
-export const WORD_GUTTER = 4;
+export const WORD_GUTTER = 2;
 /** Skills at or above this level are placed horizontally first (readability). */
 export const HERO_LEVEL = 8;
 /** Probability that a skill below HERO_LEVEL is tried horizontally first. */
 export const HORIZONTAL_PROBABILITY = 0.65;
 /**
- * Coverage below which gap filling kicks in. Small 11-16px echoes cover a
- * limited area per word, so the realistic target for a small skill set is ~38%.
+ * Echo words stay inside a compact, centered region around the primary words
+ * rather than stretching to the canvas edges. This is the target fill ratio
+ * of that region, not of the whole canvas.
  */
-export const FILL_TARGET_COVERAGE = 0.52;
+export const FILL_REGION_TARGET_COVERAGE = 0.8;
+/** Halo added around the primary bounding box where echoes may sit. */
+export const FILL_REGION_MARGIN = 10;
 /** Upper bound on small echo words added by fill_gaps. */
 export const FILL_MAX_WORDS = 180;
 /** Maximum number of echoes generated for any single skill name. */
@@ -243,7 +246,55 @@ function findSpot(
   return null;
 }
 
-/** Uniform rejection sampling within the mask, used for tiny gap fillers. */
+interface Bounds {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+function boxOfPlacement(placement: Placement): { cx: number; cy: number; hw: number; hh: number } {
+  const rotated = placement.angle !== 0;
+  const w = rotated ? placement.height : placement.width;
+  const h = rotated ? placement.width : placement.height;
+  return { cx: placement.cx, cy: placement.cy, hw: w / 2, hh: h / 2 };
+}
+
+function boundsOfPlacements(placements: readonly Placement[]): Bounds | null {
+  if (placements.length === 0) return null;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const placement of placements) {
+    const box = boxOfPlacement(placement);
+    minX = Math.min(minX, box.cx - box.hw);
+    minY = Math.min(minY, box.cy - box.hh);
+    maxX = Math.max(maxX, box.cx + box.hw);
+    maxY = Math.max(maxY, box.cy + box.hh);
+  }
+  return { minX, minY, maxX, maxY };
+}
+
+function expandBounds(bounds: Bounds, margin: number, mask: Mask): Bounds {
+  if (mask.kind === 'rect') {
+    const p = mask.padding;
+    return {
+      minX: Math.max(p, bounds.minX - margin),
+      minY: Math.max(p, bounds.minY - margin),
+      maxX: Math.min(mask.width - p, bounds.maxX + margin),
+      maxY: Math.min(mask.height - p, bounds.maxY + margin),
+    };
+  }
+  return {
+    minX: Math.max(0, bounds.minX - margin),
+    minY: Math.max(0, bounds.minY - margin),
+    maxX: Math.min(mask.width, bounds.maxX + margin),
+    maxY: Math.min(mask.height, bounds.maxY + margin),
+  };
+}
+
+/** Uniform rejection sampling inside optional bounds, used for tiny gap fillers. */
 function findRandomSpot(
   hw: number,
   hh: number,
@@ -251,10 +302,17 @@ function findRandomSpot(
   grid: BoxGrid,
   rand: Rng,
   accept?: (cx: number, cy: number) => boolean,
+  region?: Bounds,
 ): { cx: number; cy: number } | null {
+  const minCx = region ? region.minX + hw : hw;
+  const maxCx = region ? region.maxX - hw : mask.width - hw;
+  const minCy = region ? region.minY + hh : hh;
+  const maxCy = region ? region.maxY - hh : mask.height - hh;
+  if (maxCx < minCx || maxCy < minCy) return null;
+
   for (let attempt = 0; attempt < FILLER_SAMPLE_ATTEMPTS; attempt += 1) {
-    const cx = rand() * mask.width;
-    const cy = rand() * mask.height;
+    const cx = minCx + rand() * (maxCx - minCx);
+    const cy = minCy + rand() * (maxCy - minCy);
     if (
       inMask(mask, cx, cy, hw, hh) &&
       !grid.collides(cx, cy, hw, hh) &&
@@ -264,6 +322,47 @@ function findRandomSpot(
     }
   }
   return null;
+}
+
+/**
+ * Translate the finished cloud so its bounding box is centered in the canvas,
+ * reducing the shift if full centering would push any word outside the mask.
+ */
+function recenterPlacements(placements: Placement[], mask: Mask): void {
+  const bounds = boundsOfPlacements(placements);
+  if (!bounds) return;
+  const dx = mask.width / 2 - (bounds.minX + bounds.maxX) / 2;
+  const dy = mask.height / 2 - (bounds.minY + bounds.maxY) / 2;
+  if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return;
+
+  const fitsAt = (t: number): boolean => {
+    const sx = dx * t;
+    const sy = dy * t;
+    for (const placement of placements) {
+      const box = boxOfPlacement(placement);
+      if (!inMask(mask, box.cx + sx, box.cy + sy, box.hw, box.hh)) return false;
+    }
+    return true;
+  };
+
+  let t = 1;
+  if (!fitsAt(t)) {
+    let lo = 0;
+    let hi = 1;
+    for (let i = 0; i < 20; i += 1) {
+      const mid = (lo + hi) / 2;
+      if (fitsAt(mid)) lo = mid;
+      else hi = mid;
+    }
+    t = lo;
+  }
+  if (t <= 0) return;
+  const shiftX = dx * t;
+  const shiftY = dy * t;
+  for (const placement of placements) {
+    placement.cx = round(placement.cx + shiftX, 2);
+    placement.cy = round(placement.cy + shiftY, 2);
+  }
 }
 
 function rotatedHalfExtents(
@@ -288,13 +387,17 @@ function tryPlace(
   rand: Rng,
   accept?: (cx: number, cy: number) => boolean,
   strategy: SpotStrategy = 'spiral',
+  region?: Bounds,
 ): Attempt | null {
-  const finder = strategy === 'random' ? findRandomSpot : findSpot;
   for (const size of sizes) {
     for (const angle of angles) {
       const { w, h } = rotatedHalfExtents(glyph, size, angle);
       if (!canFit(mask, w, h)) continue;
-      const spot = finder(w / 2, h / 2, mask, grid, rand, accept);
+      if (region && (w > region.maxX - region.minX || h > region.maxY - region.minY)) continue;
+      const spot =
+        strategy === 'random'
+          ? findRandomSpot(w / 2, h / 2, mask, grid, rand, accept, region)
+          : findSpot(w / 2, h / 2, mask, grid, rand, accept);
       if (spot) return { size, angle, cx: spot.cx, cy: spot.cy };
     }
   }
@@ -427,6 +530,17 @@ export function packSkills(words: readonly WordInput[], options: PackOptions): P
   let fillerCount = 0;
 
   if (options.fillGaps && area > 0) {
+    // Keep fillers inside a compact halo around the primary words so the cloud
+    // stays centered instead of being pushed out to the canvas edges.
+    const primaryBounds = boundsOfPlacements(placements);
+    const fillRegion = primaryBounds
+      ? expandBounds(primaryBounds, FILL_REGION_MARGIN, mask)
+      : undefined;
+    const fillArea = fillRegion
+      ? Math.max(1, (fillRegion.maxX - fillRegion.minX) * (fillRegion.maxY - fillRegion.minY))
+      : area;
+    const fillCoverageNow = (): number => (fillArea > 0 ? Math.min(1, filledArea / fillArea) : 0);
+
     // Pass 2a: rescue skills that did not fit as small echo words.
     const stillUnplaced: WordInput[] = [];
     for (const word of unplacedWords) {
@@ -439,6 +553,7 @@ export function packSkills(words: readonly WordInput[], options: PackOptions): P
         rand,
         undefined,
         'random',
+        fillRegion,
       );
       if (attempt) {
         commit(word, 'filler', 3, attempt);
@@ -451,8 +566,8 @@ export function packSkills(words: readonly WordInput[], options: PackOptions): P
     unplacedWords.push(...stillUnplaced);
 
     // Pass 2b: for small skill sets, echo skill names as small texture words
-    // until the canvas reaches the target coverage or no more fit.
-    if (words.length < FILL_SKILL_LIMIT && coverageNow() < FILL_TARGET_COVERAGE) {
+    // until the compact cluster region is dense or no more fit.
+    if (words.length < FILL_SKILL_LIMIT && fillCoverageNow() < FILL_REGION_TARGET_COVERAGE) {
       // A name that fails at the smallest size can never fit later (the canvas
       // only gets fuller), so remember failures to keep this loop bounded.
       const exhausted = new Set<string>();
@@ -460,13 +575,15 @@ export function packSkills(words: readonly WordInput[], options: PackOptions): P
       let rounds = 0;
       while (
         fillerCount < FILL_MAX_WORDS &&
-        coverageNow() < FILL_TARGET_COVERAGE &&
+        fillCoverageNow() < FILL_REGION_TARGET_COVERAGE &&
         rounds < 24
       ) {
         rounds += 1;
         let placedThisRound = 0;
         for (const word of shuffle(ordered, rand)) {
-          if (fillerCount >= FILL_MAX_WORDS || coverageNow() >= FILL_TARGET_COVERAGE) break;
+          if (fillerCount >= FILL_MAX_WORDS || fillCoverageNow() >= FILL_REGION_TARGET_COVERAGE) {
+            break;
+          }
           if (exhausted.has(word.text)) continue;
           if ((echoCounts.get(word.text) ?? 0) >= ECHO_MAX_PER_TEXT) continue;
 
@@ -493,6 +610,7 @@ export function packSkills(words: readonly WordInput[], options: PackOptions): P
             rand,
             accept,
             'random',
+            fillRegion,
           );
           if (attempt) {
             commit(word, 'filler', 3, attempt);
@@ -507,6 +625,8 @@ export function packSkills(words: readonly WordInput[], options: PackOptions): P
       }
     }
   }
+
+  recenterPlacements(placements, mask);
 
   return {
     placements,

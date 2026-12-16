@@ -3,6 +3,7 @@ import {
   ECHO_MAX_PER_TEXT,
   ECHO_MIN_DISTANCE,
   FILL_MAX_WORDS,
+  FILL_REGION_MARGIN,
   MASK_PADDING,
   PRIMARY_MIN_SCALE,
   WORD_GUTTER,
@@ -161,9 +162,53 @@ describe('packSkills - gap filling', () => {
     expect(withoutFill.placements).toHaveLength(11);
     expect(withFill.fillerCount).toBeGreaterThan(0);
     expect(withFill.fillerCount).toBeLessThanOrEqual(FILL_MAX_WORDS);
-    expect(withFill.coverage).toBeGreaterThan(withoutFill.coverage + 0.2);
+    expect(withFill.coverage).toBeGreaterThan(withoutFill.coverage + 0.05);
     assertNoOverlaps(withFill);
     assertInsideRect(withFill, BASE.width, BASE.height);
+  });
+
+  it('keeps the cloud compact and centered instead of stretching to the canvas edges', () => {
+    const withFill = packSkills(makeWords(), BASE);
+    const withoutFill = packSkills(makeWords(), { ...BASE, fillGaps: false });
+
+    const cloudBounds = (result: PackResult) => {
+      const boxes = result.placements.map((placement) => boxOf(placement));
+      const left = Math.min(...boxes.map((box) => box.left));
+      const right = Math.max(...boxes.map((box) => box.right));
+      const top = Math.min(...boxes.map((box) => box.top));
+      const bottom = Math.max(...boxes.map((box) => box.bottom));
+      return {
+        left,
+        right,
+        top,
+        bottom,
+        width: right - left,
+        height: bottom - top,
+        cx: (left + right) / 2,
+        cy: (top + bottom) / 2,
+      };
+    };
+
+    const sparse = cloudBounds(withoutFill);
+    const filled = cloudBounds(withFill);
+    // Bounding box is centered on the canvas.
+    expect(filled.cx).toBeCloseTo(BASE.width / 2, 1);
+    expect(filled.cy).toBeCloseTo(BASE.height / 2, 1);
+    // Filling only pads the primary cluster slightly; words do not spread to edges.
+    expect(filled.width).toBeLessThanOrEqual(sparse.width + 2 * FILL_REGION_MARGIN + 2);
+    expect(filled.height).toBeLessThanOrEqual(sparse.height + 2 * FILL_REGION_MARGIN + 2);
+    expect(filled.left).toBeGreaterThan(BASE.width * 0.2);
+    expect(filled.right).toBeLessThan(BASE.width * 0.8);
+    expect(filled.top).toBeGreaterThan(0);
+    expect(filled.bottom).toBeLessThan(BASE.height);
+
+    // Same compact centering inside the ellipse mask.
+    const ellipse = packSkills(makeWords(), { ...BASE, shape: 'ellipse' });
+    const ellipseBounds = cloudBounds(ellipse);
+    expect(ellipseBounds.cx).toBeCloseTo(BASE.width / 2, 1);
+    expect(ellipseBounds.cy).toBeCloseTo(BASE.height / 2, 1);
+    expect(ellipseBounds.width).toBeLessThan(BASE.width * 0.6);
+    expect(ellipseBounds.height).toBeLessThan(BASE.height * 0.9);
   });
 
   it('keeps echoes at 11-16px, capped per name, and spread apart', () => {
