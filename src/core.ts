@@ -11,7 +11,7 @@ import {
   type WordInput,
 } from './layout/packer.js';
 import { renderSvg, type OutputMode } from './render/svg-builder.js';
-import { round } from './util.js';
+import { normalizeHexColor, round } from './util.js';
 
 export const DEFAULT_SEED = 42;
 export const MAX_SEED = 0xffffffff;
@@ -33,6 +33,8 @@ export interface CloudSkill {
   icon?: string;
   /** Selected Devicon wordmark variant when the preview's Text checkbox is enabled. */
   text?: string;
+  /** Optional custom `#rrggbb` color for Default (font-rendered) text. */
+  textColor?: string;
 }
 
 export interface CloudConfig {
@@ -103,7 +105,7 @@ function buildSkillVisual(
   font: FontKey,
   fonts: FontProvider,
   assets: DeviconAssetMap | undefined,
-): { glyph: GlyphInfo; artwork?: WordArtwork } {
+): { glyph: GlyphInfo; artwork?: WordArtwork; usesDefaultText: boolean } {
   const textGlyph = fonts.glyphFor(font, skill.name);
   const iconRequest =
     skill.icon !== undefined ? resolveDeviconAssetRequest(skill.name, 'icons', skill.icon) : null;
@@ -112,7 +114,7 @@ function buildSkillVisual(
   const iconAsset = iconRequest ? (assets?.get(iconRequest.key) ?? null) : null;
   const wordmarkAsset = textRequest ? (assets?.get(textRequest.key) ?? null) : null;
 
-  if (!iconAsset && !wordmarkAsset) return { glyph: textGlyph };
+  if (!iconAsset && !wordmarkAsset) return { glyph: textGlyph, usesDefaultText: true };
 
   const assetHeight = ASSET_REFERENCE_HEIGHT;
   let wordItem: ArtworkItem;
@@ -146,7 +148,7 @@ function buildSkillVisual(
       baseline: wordItem.height,
       pathData: '',
     };
-    return { glyph, artwork: { items: [wordItem] } };
+    return { glyph, artwork: { items: [wordItem] }, usesDefaultText: !wordmarkAsset };
   }
 
   const iconHeight = assetHeight;
@@ -171,7 +173,7 @@ function buildSkillVisual(
     baseline,
     pathData: '',
   };
-  return { glyph, artwork: { items: [iconItem, wordItem] } };
+  return { glyph, artwork: { items: [iconItem, wordItem] }, usesDefaultText: !wordmarkAsset };
 }
 
 /**
@@ -185,12 +187,17 @@ export function renderScheme(options: RenderSchemeOptions): SchemeRenderResult {
   const words: WordInput[] = skills.map((skill) => {
     const font = resolveFontForSkill(config.font, skill.level);
     const visual = buildSkillVisual(skill, font, fonts, options.assets);
+    const textColor =
+      visual.usesDefaultText && skill.textColor
+        ? (normalizeHexColor(skill.textColor) ?? undefined)
+        : undefined;
     return {
       text: skill.name,
       level: skill.level,
       font,
       glyph: visual.glyph,
       ...(visual.artwork ? { artwork: visual.artwork } : {}),
+      ...(textColor ? { textColor } : {}),
     };
   });
 

@@ -317,6 +317,69 @@ describe('GET /api and /api/cloud', () => {
     expect(await badText.text()).toContain('has no text image variant');
   });
 
+  it('applies custom colors only to Default text and includes them in the cache key', async () => {
+    const { provider, get } = fakeDeviconProvider();
+    const app = makeApp({ devicon: provider });
+    const params = {
+      mode: 'manual',
+      skills: 'React:9,TypeScript:10',
+      textColors: 'React:#ff0000,TypeScript:00aa88',
+    };
+    const res = await app.request(apiUrl(params));
+    expect(res.status).toBe(200);
+    const svg = await res.text();
+    expect(svg).toContain('fill="#ff0000"');
+    expect(svg).toContain('fill="#00aa88"');
+    expect(fillColors(svg)).toContain('#ff0000');
+    expect(fillColors(svg)).toContain('#00aa88');
+
+    const hit = await app.request(apiUrl(params));
+    expect(hit.headers.get('x-cache')).toBe('HIT');
+    expect(await hit.text()).toBe(svg);
+
+    const changed = await app.request(
+      apiUrl({ ...params, textColors: 'React:#00ff00,TypeScript:#00aa88' }),
+    );
+    expect(changed.status).toBe(200);
+    expect(changed.headers.get('x-cache')).toBe('MISS');
+    expect(await changed.text()).toContain('fill="#00ff00"');
+
+    // Wordmarks replace Default text, so custom Default text colors are ignored.
+    const wordmark = await app.request(
+      apiUrl({
+        mode: 'manual',
+        skills: 'React:9',
+        texts: 'React:original-wordmark',
+        textColors: 'React:#ff0000',
+      }),
+    );
+    expect(wordmark.status).toBe(200);
+    const wordmarkSvg = await wordmark.text();
+    expect(wordmarkSvg).toContain('id="dv-react-original-wordmark-wordmark"');
+    expect(wordmarkSvg).not.toContain('#ff0000');
+
+    // Icon + Default text keeps the custom colored outlined label.
+    const iconDefault = await app.request(
+      apiUrl({
+        mode: 'manual',
+        skills: 'React:9',
+        icons: 'React:original',
+        textColors: 'React:#123456',
+      }),
+    );
+    expect(iconDefault.status).toBe(200);
+    const iconSvg = await iconDefault.text();
+    expect(iconSvg).toContain('id="dv-react-original-atom"');
+    expect(iconSvg).toContain('fill="#123456"');
+    expect(get).toHaveBeenCalledWith('react', 'original');
+
+    const badColor = await app.request(
+      apiUrl({ mode: 'manual', skills: 'React:9', textColors: 'React:not-a-color' }),
+    );
+    expect(badColor.status).toBe(400);
+    expect(await badColor.text()).toContain('must be a hex color');
+  });
+
   it('returns styled SVG errors with clean headers for invalid queries', async () => {
     const app = makeApp();
     const res = await app.request(
@@ -678,8 +741,8 @@ describe('preview and routing', () => {
     expect(list).not.toContain('<option value="10" selected>10</option>');
     expect(list).toContain('<option value="5" selected>5</option>');
     expect(list).toContain('<option value="1">1</option>');
-    // Every skill box has Icon and Text checkboxes and image selectors.
-    expect(list.match(/class="asset-field"/g)).toHaveLength(2);
+    // Every skill box has Icon and Text checkboxes, image selectors, and a text color input.
+    expect(list.match(/class="asset-field[^"]*"/g)).toHaveLength(2);
     expect(list).toContain('<input class="icon-toggle" type="checkbox"> Icon');
     expect(list).toContain('<input class="text-toggle" type="checkbox"> Text');
     expect(list).toContain(
@@ -690,7 +753,19 @@ describe('preview and routing', () => {
       '<select class="text-select asset-select" aria-label="Text image" disabled>' +
         '<option value="default" selected>Default</option></select>',
     );
+    // The text color input sits next to the Text checkbox and is enabled for Default text.
+    expect(list).toContain(
+      '<div class="asset-field asset-field-text"><div class="text-asset-controls">' +
+        '<label class="asset-toggle"><input class="text-toggle" type="checkbox"> Text</label>' +
+        '<input class="text-color" type="color" value="#1f2328" aria-label="Default text color" title="Default text color">' +
+        '</div><select class="text-select asset-select" aria-label="Text image" disabled>' +
+        '<option value="default" selected>Default</option></select></div>',
+    );
+    expect(html).toContain('.asset-field-text { grid-template-columns: 72px minmax(0, 1fr); }');
+    expect(html).toContain('.asset-toggle input[type="checkbox"] { width: 14px; height: 14px;');
+    expect(html).toContain('.text-color { width: 14px; height: 14px;');
     expect(list).not.toContain('checked>');
+    expect(list).not.toContain('data-customized="true"');
     // The template row carries the same blank controls for newly added skills.
     const templateHtml = html.slice(html.indexOf('<template id="skill-row-template"'));
     expect(templateHtml).toContain('<input class="icon-toggle" type="checkbox"> Icon');
@@ -743,6 +818,13 @@ describe('preview and routing', () => {
     expect(html).toContain('function collectAssets(kind)');
     expect(html).toContain("params.set('icons', icons)");
     expect(html).toContain("params.set('texts', texts)");
+    expect(html).toContain('function collectTextColors()');
+    expect(html).toContain("params.set('textColors', textColors)");
+    expect(html).toContain("target.classList.contains('text-color')");
+    expect(html).toContain("target.setAttribute('data-customized', 'true')");
+    // Color dragging fires `input` continuously; updates wait for the final `change` event.
+    expect(html).not.toContain("skillsList.addEventListener('input'");
+    expect(html).toContain("target.classList.contains('text-select')");
     // Entering a username fetches /api/skills and populates the skill boxes.
     expect(html).toContain("base + '/skills?username=' + encodeURIComponent(username)");
     expect(html).toContain('function loadUsernameSkills(reapplyLoaded)');
@@ -824,18 +906,43 @@ describe('preview and routing', () => {
     );
     expect(selectedList).toContain(
       '<input class="text-toggle" type="checkbox"> Text</label>' +
+        '<input class="text-color" type="color" value="#1f2328" aria-label="Default text color" title="Default text color"></div>' +
         '<select class="text-select asset-select" aria-label="Text image" disabled>' +
         '<option value="default" selected>Default</option></select>',
     );
+    // The React row has a wordmark selected, so its color input is disabled.
+    expect(selectedList).toContain(
+      '<input class="text-toggle" type="checkbox" checked> Text</label>' +
+        '<input class="text-color" type="color" value="#1f2328" aria-label="Default text color" title="Default text color" disabled></div>' +
+        '<select class="text-select asset-select" aria-label="Text image">' +
+        '<option value="default">Default</option>' +
+        '<option value="original-wordmark" data-src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.18.0/icons/react/react-original-wordmark.svg" selected>Original Wordmark</option>' +
+        '</select>',
+    );
 
-    // A checked Text box with Default remains enabled even without a wordmark.
+    // A checked Text box with Default keeps the text color input enabled.
     const defaultText = await app.request(
       'http://localhost/api/preview?mode=manual&skills=TypeScript:10&texts=TypeScript:default',
     );
     expect(skillsListHtml(await defaultText.text())).toContain(
       '<input class="text-toggle" type="checkbox" checked> Text</label>' +
+        '<input class="text-color" type="color" value="#1f2328" aria-label="Default text color" title="Default text color"></div>' +
         '<select class="text-select asset-select" aria-label="Text image">' +
         '<option value="default" selected>Default</option></select>',
+    );
+
+    // Prefilled custom text colors restore their value, customized flag, and
+    // disabled state when the Text image is a wordmark instead of Default.
+    const colored = await app.request(
+      'http://localhost/api/preview?mode=manual&skills=React:9,TypeScript:10' +
+        '&texts=React:original-wordmark&textColors=React:%23ff0000,TypeScript:00aa88',
+    );
+    const coloredList = skillsListHtml(await colored.text());
+    expect(coloredList).toContain(
+      '<input class="text-color" type="color" value="#ff0000" aria-label="Default text color" title="Default text color" data-customized="true" disabled>',
+    );
+    expect(coloredList).toContain(
+      '<input class="text-color" type="color" value="#00aa88" aria-label="Default text color" title="Default text color" data-customized="true">',
     );
 
     const prefilled = await app.request(

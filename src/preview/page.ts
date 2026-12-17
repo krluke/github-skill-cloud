@@ -1,6 +1,11 @@
 import { DEVICON_ICON_BASE_URL, deviconClientData } from '../devicon.js';
 import { escapeXml } from '../util.js';
-import { previewAssetSelections, previewSkillRowHtml, previewSkillRows } from './rows.js';
+import {
+  previewAssetSelections,
+  previewSkillRowHtml,
+  previewSkillRows,
+  previewTextColorSelections,
+} from './rows.js';
 
 function jsonForScript(value: unknown): string {
   return JSON.stringify(value)
@@ -17,7 +22,8 @@ export function renderPreviewHtml(requestUrl: string): string {
   const skills = get('skills', '');
   const iconSelections = previewAssetSelections(get('icons', ''));
   const textSelections = previewAssetSelections(get('texts', ''));
-  const skillRows = previewSkillRows(skills, iconSelections, textSelections);
+  const textColorSelections = previewTextColorSelections(get('textColors', ''));
+  const skillRows = previewSkillRows(skills, iconSelections, textSelections, textColorSelections);
   if (skillRows.length === 0) skillRows.push({ name: '', level: '5' });
   const skillRowsHtml = skillRows.map(previewSkillRowHtml).join('\n          ');
   const username = get('username', '');
@@ -68,8 +74,15 @@ export function renderPreviewHtml(requestUrl: string): string {
   .skill-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) 58px; gap: 6px; align-items: center; padding: 8px; border: 1px solid #eaeef2; border-radius: 8px; }
   .skill-row select { min-width: 0; padding: 6px 4px; }
   .asset-field { grid-column: 1 / -1; display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 6px; align-items: center; }
+  .asset-field-text { grid-template-columns: 72px minmax(0, 1fr); }
+  .text-asset-controls { display: flex; align-items: center; gap: 4px; min-width: 0; }
   .asset-toggle { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; }
-  .asset-toggle input { width: auto; margin: 0; }
+  .asset-toggle input[type="checkbox"] { width: 14px; height: 14px; margin: 0; padding: 0; box-sizing: border-box; accent-color: #0969da; }
+  .text-color { width: 14px; height: 14px; margin: 0; padding: 0; box-sizing: border-box; flex: none; border: 1px solid #d0d7de; border-radius: 3px; background: transparent; cursor: pointer; }
+  .text-color:disabled { cursor: not-allowed; opacity: 0.5; }
+  .text-color::-webkit-color-swatch-wrapper { padding: 0; }
+  .text-color::-webkit-color-swatch { border: 0; border-radius: 2px; }
+  .text-color::-moz-color-swatch { border: 0; border-radius: 2px; }
   .asset-select { padding: 4px 6px; font-size: 12px; }
   .asset-select:disabled { background: #f6f8fa; color: #8c959f; cursor: not-allowed; opacity: 0.75; }
   .remove-skill { padding: 2px 0; line-height: 1.4; background: transparent; border-color: transparent; color: #57606a; }
@@ -179,6 +192,8 @@ export function renderPreviewHtml(requestUrl: string): string {
     if (icons) params.set('icons', icons);
     var texts = collectAssets('text');
     if (texts) params.set('texts', texts);
+    var textColors = collectTextColors();
+    if (textColors) params.set('textColors', textColors);
     params.set('theme', document.getElementById('theme').value);
     params.set('scheme', document.getElementById('scheme').value);
     params.set('shape', document.getElementById('shape').value);
@@ -226,6 +241,24 @@ export function renderPreviewHtml(requestUrl: string): string {
     });
     return parts.join(',');
   }
+  function defaultTextActive(row) {
+    var toggle = row.querySelector('.text-toggle');
+    var select = row.querySelector('.text-select');
+    return !toggle.checked || (select.value || 'default') === 'default';
+  }
+  function collectTextColors() {
+    var parts = [];
+    skillsList.querySelectorAll('.skill-row').forEach(function (row) {
+      var name = row.querySelector('.skill-name').value.trim();
+      if (!name || !defaultTextActive(row)) return;
+      var input = row.querySelector('.text-color');
+      if (!input || input.getAttribute('data-customized') !== 'true') return;
+      var color = (input.value || '').trim().toLowerCase();
+      if (!/^#[0-9a-f]{6}$/.test(color)) return;
+      parts.push(name + ':' + color);
+    });
+    return parts.join(',');
+  }
   function assetLabel(value) {
     if (value === 'default') return 'Default';
     return value.split('-').map(function (part) {
@@ -265,6 +298,10 @@ export function renderPreviewHtml(requestUrl: string): string {
     }
     row.querySelector('.icon-select').disabled = !row.querySelector('.icon-toggle').checked;
     row.querySelector('.text-select').disabled = !row.querySelector('.text-toggle').checked;
+    var colorInput = row.querySelector('.text-color');
+    if (colorInput) {
+      colorInput.disabled = !defaultTextActive(row);
+    }
   }
   var rowTemplate = document.getElementById('skill-row-template');
   function addSkillRow() {
@@ -306,7 +343,9 @@ export function renderPreviewHtml(requestUrl: string): string {
         iconChecked: row.querySelector('.icon-toggle').checked,
         iconValue: row.querySelector('.icon-select').value || 'default',
         textChecked: row.querySelector('.text-toggle').checked,
-        textValue: row.querySelector('.text-select').value || 'default'
+        textValue: row.querySelector('.text-select').value || 'default',
+        textColorValue: row.querySelector('.text-color').value || '#1f2328',
+        textColorCustomized: row.querySelector('.text-color').getAttribute('data-customized') === 'true'
       };
     });
     return state;
@@ -346,11 +385,16 @@ export function renderPreviewHtml(requestUrl: string): string {
       var iconSelect = row.querySelector('.icon-select');
       var textToggle = row.querySelector('.text-toggle');
       var textSelect = row.querySelector('.text-select');
+      var textColorInput = row.querySelector('.text-color');
       if (prior) {
         iconToggle.checked = !!prior.iconChecked;
         iconSelect.value = hasOption(iconSelect, prior.iconValue) ? prior.iconValue : 'default';
         textToggle.checked = !!prior.textChecked;
         textSelect.value = hasOption(textSelect, prior.textValue) ? prior.textValue : 'default';
+        if (prior.textColorValue) textColorInput.value = prior.textColorValue;
+        if (prior.textColorCustomized) {
+          textColorInput.setAttribute('data-customized', 'true');
+        }
       }
       syncRowAssets(row, false);
     });
@@ -506,7 +550,7 @@ export function renderPreviewHtml(requestUrl: string): string {
       '  <img alt="GitHub Skill Cloud" src="' + light + '" width="100%">\\n' +
       '</picture>';
   }
-  document.querySelectorAll('input:not(.skill-name):not(.skill-level):not(.icon-toggle):not(.text-toggle):not(#username):not(#topics):not(#forks), select:not(.skill-name):not(.skill-level):not(.icon-select):not(.text-select):not(#mode)').forEach(function (el) {
+  document.querySelectorAll('input:not(.skill-name):not(.skill-level):not(.icon-toggle):not(.text-toggle):not(.text-color):not(#username):not(#topics):not(#forks), select:not(.skill-name):not(.skill-level):not(.icon-select):not(.text-select):not(#mode)').forEach(function (el) {
     el.addEventListener(el.type === 'number' || el.type === 'text' || el.tagName === 'INPUT' && !el.type ? 'input' : 'change', update);
   });
   usernameInput.addEventListener('input', function () {
@@ -562,6 +606,8 @@ export function renderPreviewHtml(requestUrl: string): string {
   }
   topicsInput.addEventListener('change', onSourceFilterChange);
   forksInput.addEventListener('change', onSourceFilterChange);
+  // Do not update on the color input's input event: dragging a color picker fires it
+  // continuously and would spam the API. Apply the final color on change instead.
   skillsList.addEventListener('change', function (event) {
     var target = event.target;
     var row = target.closest('.skill-row');
@@ -573,6 +619,10 @@ export function renderPreviewHtml(requestUrl: string): string {
         ensureEditableMode();
       } else if (target.classList.contains('icon-toggle') || target.classList.contains('text-toggle')) {
         syncRowAssets(row, false);
+      } else if (target.classList.contains('text-select')) {
+        syncRowAssets(row, false);
+      } else if (target.classList.contains('text-color')) {
+        target.setAttribute('data-customized', 'true');
       }
     }
     update();

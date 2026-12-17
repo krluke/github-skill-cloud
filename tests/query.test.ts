@@ -143,6 +143,34 @@ describe('API query parsing', () => {
     });
   });
 
+  it('parses custom text colors and normalizes 3- or 6-digit hex values', () => {
+    const query = parseQuery({
+      mode: 'manual',
+      skills: 'React:9,TypeScript:10',
+      textColors: 'React:#FF0000,TypeScript:0a8',
+    });
+    expect(query.textColors).toEqual({
+      react: '#ff0000',
+      typescript: '#00aa88',
+    });
+  });
+
+  it('rejects malformed custom text colors', () => {
+    expect(() => parseQuery({ mode: 'manual', skills: 'React:9', textColors: 'React' })).toThrow(
+      /Name:Color/,
+    );
+    expect(() =>
+      parseQuery({ mode: 'manual', skills: 'React:9', textColors: 'React:#12' }),
+    ).toThrow(/must be a hex color/);
+    expect(() =>
+      parseQuery({
+        mode: 'manual',
+        skills: 'React:9',
+        textColors: 'React:#ff0000,react:#00ff00',
+      }),
+    ).toThrow(/duplicate skill name "react"/);
+  });
+
   it('rejects unavailable or malformed asset selections', () => {
     expect(() => parseQuery({ mode: 'manual', skills: 'React:9', icons: 'React:line' })).toThrow(
       /has no icon variant "line"/,

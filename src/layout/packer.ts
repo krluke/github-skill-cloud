@@ -47,6 +47,8 @@ export interface WordInput {
   font: FontKey;
   glyph: GlyphInfo;
   artwork?: WordArtwork;
+  /** Optional custom `#rrggbb` color for Default text rendering. */
+  textColor?: string;
 }
 
 export interface PackOptions {
@@ -74,6 +76,8 @@ export interface Placement {
   angle: 0 | 90 | -90;
   /** Palette slot 0..3. */
   colorSlot: number;
+  /** Optional custom `#rrggbb` color for Default text rendering. */
+  textColor?: string;
   /** Optional composite icon/wordmark artwork replacing the plain glyph. */
   artwork?: WordArtwork;
 }
@@ -522,6 +526,7 @@ export function packSkills(words: readonly WordInput[], options: PackOptions): P
       height: unrotatedH,
       angle,
       colorSlot,
+      ...(word.textColor ? { textColor: word.textColor } : {}),
       ...(word.artwork ? { artwork: word.artwork } : {}),
     });
   };

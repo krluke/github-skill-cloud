@@ -18,6 +18,7 @@ export function canonicalQuery(query: ParsedQuery): string {
     `skills=${skills}`,
     `icons=${serializeSelections(query.icons)}`,
     `texts=${serializeSelections(query.texts)}`,
+    `textColors=${serializeSelections(query.textColors)}`,
     `theme=${query.theme}`,
     `scheme=${query.scheme}`,
     `shape=${query.shape}`,

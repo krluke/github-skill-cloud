@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { getDeviconAssets } from '../devicon.js';
+import { normalizeHexColor } from '../util.js';
 import { THEME_NAMES } from './themes.js';
 
 export const QUERY_MODES = ['auto', 'manual', 'hybrid'] as const;
@@ -42,6 +43,8 @@ export interface ParsedQuery {
   icons?: Record<string, string>;
   /** Selected text-image variant per lowercase skill name (present when Text is checked). */
   texts?: Record<string, string>;
+  /** Custom `#rrggbb` color per lowercase skill name for Default (font-rendered) text. */
+  textColors?: Record<string, string>;
   topics: boolean;
   forks: boolean;
   seed: number;
@@ -88,6 +91,7 @@ const rawQuerySchema = z.object({
   skills: z.string().max(4000).optional(),
   icons: z.string().max(4000).optional(),
   texts: z.string().max(4000).optional(),
+  textColors: z.string().max(4000).optional(),
   mode: z.enum(QUERY_MODES).default('auto'),
   theme: z.enum(THEME_NAMES).default('coral-navy'),
   scheme: z.enum(QUERY_SCHEMES).default('light'),
@@ -215,6 +219,51 @@ function parseAssetSelections(text: string, param: 'icons' | 'texts'): Record<st
   return selections;
 }
 
+function parseTextColorsParam(text: string): Record<string, string> {
+  const issues: string[] = [];
+  const entries = text
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+  if (entries.length === 0) {
+    throw new QueryError(['textColors must be a comma-separated list of Name:Color pairs']);
+  }
+  const colors: Record<string, string> = {};
+  entries.forEach((entry, index) => {
+    const separator = entry.lastIndexOf(':');
+    if (separator <= 0 || separator === entry.length - 1) {
+      issues.push(`textColors[${index}] "${entry}" must use the Name:Color format`);
+      return;
+    }
+    const name = entry.slice(0, separator).trim();
+    const colorText = entry.slice(separator + 1).trim();
+    if (name.length === 0 || name.length > MAX_SKILL_NAME) {
+      issues.push(`textColors[${index}] name must be 1-${MAX_SKILL_NAME} characters`);
+      return;
+    }
+    const color = normalizeHexColor(colorText);
+    if (!color) {
+      issues.push(
+        `textColors[${index}] color "${colorText}" must be a hex color like #ff6b5b or #f6b`,
+      );
+      return;
+    }
+    const key = name.toLowerCase();
+    if (key in colors) {
+      issues.push(`textColors[${index}] duplicate skill name "${name}"`);
+      return;
+    }
+    colors[key] = color;
+  });
+  if (entries.length > MAX_QUERY_SKILLS) {
+    issues.push(
+      `textColors supports at most ${MAX_QUERY_SKILLS} entries (received ${entries.length})`,
+    );
+  }
+  if (issues.length > 0) throw new QueryError(issues);
+  return colors;
+}
+
 /** Validate and normalize raw query parameters (URLSearchParams or plain object). */
 export function parseQuery(raw: Record<string, unknown>): ParsedQuery {
   const parsed = rawQuerySchema.safeParse(raw);
@@ -267,6 +316,15 @@ export function parseQuery(raw: Record<string, unknown>): ParsedQuery {
       else throw error;
     }
   }
+  let textColors: Record<string, string> | undefined;
+  if (query.textColors !== undefined && query.textColors.trim().length > 0) {
+    try {
+      textColors = parseTextColorsParam(query.textColors);
+    } catch (error) {
+      if (error instanceof QueryError) issues.push(...error.issues);
+      else throw error;
+    }
+  }
 
   if ((query.mode === 'auto' || query.mode === 'hybrid') && !username) {
     issues.push(`mode=${query.mode} requires the "username" parameter`);
@@ -282,6 +340,7 @@ export function parseQuery(raw: Record<string, unknown>): ParsedQuery {
     skills,
     ...(icons ? { icons } : {}),
     ...(texts ? { texts } : {}),
+    ...(textColors ? { textColors } : {}),
     theme: query.theme,
     scheme: query.scheme,
     shape: query.shape,
