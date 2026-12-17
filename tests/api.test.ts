@@ -710,7 +710,8 @@ describe('preview and routing', () => {
       const end = source.indexOf('<template id="skill-row-template"', start);
       return start >= 0 && end > start ? source.slice(start, end) : '';
     };
-    expect(html).toContain('<select id="mode">');
+    expect(html).not.toContain('id="mode"');
+    expect(html).not.toContain('manual (skills only)');
     expect(html).toContain('id="username"');
     expect(html).toContain('id="skills-list"');
     expect(html).not.toContain('id="exclude"');
@@ -830,11 +831,17 @@ describe('preview and routing', () => {
     expect(html).toContain('function loadUsernameSkills(reapplyLoaded)');
     expect(html).toContain('function applyLoadedSkills(skills)');
     expect(html).toContain('function replaceSkillRows(rows)');
-    expect(html).toContain("modeSelect.value = 'auto'");
-    expect(html).toContain("modeSelect.value = 'manual'");
+    expect(html).toContain('function autoModeActive()');
+    expect(html).toContain("params.set('mode', auto ? 'auto' : 'manual')");
+    expect(html).toContain('function markSkillsCustomized()');
+    expect(html).toContain('skillsCustomized = false;');
     expect(html).toContain("topicsInput.addEventListener('change', onSourceFilterChange)");
     expect(html).toContain("forksInput.addEventListener('change', onSourceFilterChange)");
     expect(html).toContain("usernameInput.addEventListener('input'");
+    expect(html).toContain(
+      'if (usernameInput.value.trim()) {\n    loadUsernameSkills();\n  } else {',
+    );
+    expect(html).not.toContain('modeSelect');
     expect(html).toContain('loadedSkills = skills;');
     expect(html).toContain('syncRowAssets(row, true)');
     expect(html).toContain('if (seq !== loadSeq) return false;');

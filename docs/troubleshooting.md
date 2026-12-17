@@ -53,11 +53,10 @@ The user has no public languages or topics under the current filters. Try enabli
 
 ### The preview stays blank at first
 
-This is intentional: a fresh preview starts with one empty skill box. Enter a GitHub username (in `manual` mode this switches to `auto`), add a skill row with `+` and choose a skill name, or select `auto`/`hybrid` and enter a username.
+This is intentional: a fresh preview starts with one empty skill box. Enter a GitHub username to load detected skills and levels automatically, or add a skill row with `+` and choose a skill name to build a manual list.
 
-- `manual` needs at least one non-empty skill row.
-- `auto` needs a username.
-- `hybrid` needs both a username and at least one skill row/override.
+- With no username, the visible skill boxes are used as a manual list.
+- With a username, detected GitHub skills load automatically into the boxes (and the generated URL uses `mode=auto`).
 
 ### Entering a username does not populate skill boxes
 
@@ -68,11 +67,11 @@ Look at the status line under the username field:
 - `Could not reach the skills endpoint` → the browser could not call `/api/skills` on the same origin; check that the server/Wrangler process is still running.
 - If the status shows loaded skills but boxes look stale, verify you are on the same origin/port; the preview fetches `/api/skills` from its own origin.
 
-The preview also auto-loads detected skills when opened with `?mode=auto&username=...` or `?mode=hybrid&username=...`.
+The preview also auto-loads detected skills when opened with `?username=...` in the URL.
 
-### Editing a skill box changes the mode
+### Editing a skill box switches to a manual list
 
-In `auto` mode, editing a skill name/level, removing a box, or adding a box intentionally switches the mode dropdown to `manual` so your visible boxes remain the source of truth. Switch back to `auto` or `hybrid` to merge GitHub data again.
+When a GitHub username is loaded, editing a skill name/level, removing a box, or adding a box marks the list as manually customized so your visible boxes remain the source of truth. The generated URL switches to `mode=manual` and keeps that fixed skill list. Change the username or toggle **Include repository topics** / **Include forked repositories** to reload detected GitHub skills and return to automatic mode.
 
 ### Icon or Text selectors are disabled / only show Default
 

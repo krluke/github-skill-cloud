@@ -16,9 +16,7 @@ function jsonForScript(value: unknown): string {
 export function renderPreviewHtml(requestUrl: string): string {
   const url = new URL(requestUrl);
   const params = url.searchParams;
-  const hasParams = [...params.keys()].length > 0;
   const get = (key: string, fallback: string): string => params.get(key) ?? fallback;
-  const mode = hasParams ? get('mode', 'auto') : 'manual';
   const skills = get('skills', '');
   const iconSelections = previewAssetSelections(get('icons', ''));
   const textSelections = previewAssetSelections(get('texts', ''));
@@ -97,13 +95,6 @@ export function renderPreviewHtml(requestUrl: string): string {
     <h1>Skill cloud preview</h1>
     <p style="font-size:13px;color:#57606a;margin:8px 0 14px">Choose parameters, then copy the snippet into your profile README.</p>
     <div class="fields">
-      <label>Mode
-        <select id="mode">
-          <option value="manual"${mode === 'manual' ? ' selected' : ''}>manual (skills only)</option>
-          <option value="auto"${mode === 'auto' ? ' selected' : ''}>auto (GitHub user)</option>
-          <option value="hybrid"${mode === 'hybrid' ? ' selected' : ''}>hybrid (GitHub + overrides)</option>
-        </select>
-      </label>
       <label>GitHub username
         <input id="username" value="${escapeXml(username)}" placeholder="octocat" aria-describedby="skills-status">
       </label>
@@ -176,15 +167,16 @@ export function renderPreviewHtml(requestUrl: string): string {
   var base = location.origin + '/api';
   var DEVICON_BASE = ${JSON.stringify(DEVICON_ICON_BASE_URL)};
   var DEVICON_ASSETS = ${jsonForScript(deviconClientData())};
+  function autoModeActive() {
+    return !!usernameInput.value.trim() && !skillsCustomized;
+  }
   function build() {
-    var mode = document.getElementById('mode').value;
     var params = new URLSearchParams();
-    params.set('mode', mode);
-    if (mode !== 'manual') {
-      var username = document.getElementById('username').value.trim();
-      if (username) params.set('username', username);
-    }
-    if (mode !== 'auto') {
+    var auto = autoModeActive();
+    params.set('mode', auto ? 'auto' : 'manual');
+    if (auto) {
+      params.set('username', usernameInput.value.trim());
+    } else {
       var skills = collectSkills();
       if (skills) params.set('skills', skills);
     }
@@ -210,7 +202,6 @@ export function renderPreviewHtml(requestUrl: string): string {
   var preview = document.getElementById('preview');
   var skillsList = document.getElementById('skills-list');
   var usernameInput = document.getElementById('username');
-  var modeSelect = document.getElementById('mode');
   var topicsInput = document.getElementById('topics');
   var forksInput = document.getElementById('forks');
   var statusEl = document.getElementById('skills-status');
@@ -219,6 +210,7 @@ export function renderPreviewHtml(requestUrl: string): string {
   var loadedKey = '';
   var loadedSkills = null;
   var loadedUsername = '';
+  var skillsCustomized = false;
   function collectSkills() {
     var parts = [];
     skillsList.querySelectorAll('.skill-row').forEach(function (row) {
@@ -314,9 +306,9 @@ export function renderPreviewHtml(requestUrl: string): string {
     statusEl.textContent = message || '';
     statusEl.classList.toggle('error', !!isError);
   }
-  function ensureEditableMode() {
-    if (modeSelect.value === 'auto' && usernameInput.value.trim()) {
-      modeSelect.value = 'manual';
+  function markSkillsCustomized() {
+    if (usernameInput.value.trim()) {
+      skillsCustomized = true;
     }
   }
   function hasOption(select, value) {
@@ -349,16 +341,6 @@ export function renderPreviewHtml(requestUrl: string): string {
       };
     });
     return state;
-  }
-  function collectExistingSkills() {
-    var items = [];
-    skillsList.querySelectorAll('.skill-row').forEach(function (row) {
-      var name = row.querySelector('.skill-name').value.trim();
-      if (!name) return;
-      var level = Number(row.querySelector('.skill-level').value);
-      items.push({ name: name, level: level >= 1 && level <= 10 ? level : 5 });
-    });
-    return items;
   }
   function clampLevel(level) {
     var number = Math.round(Number(level));
@@ -412,32 +394,8 @@ export function renderPreviewHtml(requestUrl: string): string {
       seenDetected[key] = true;
       detected.push({ name: name, level: clampLevel(skill.level) });
     });
-    var result = [];
-    if (modeSelect.value === 'hybrid') {
-      var existing = collectExistingSkills();
-      var existingByKey = {};
-      existing.forEach(function (item) {
-        var key = item.name.toLowerCase();
-        if (!existingByKey[key]) existingByKey[key] = item;
-      });
-      var seen = {};
-      detected.forEach(function (item) {
-        var key = item.name.toLowerCase();
-        seen[key] = true;
-        var override = existingByKey[key];
-        result.push(override ? { name: override.name, level: override.level } : item);
-      });
-      existing.forEach(function (item) {
-        var key = item.name.toLowerCase();
-        if (seen[key]) return;
-        seen[key] = true;
-        result.push(item);
-      });
-    } else {
-      result = detected;
-    }
-    result.sort(sortSkills);
-    replaceSkillRows(result);
+    detected.sort(sortSkills);
+    replaceSkillRows(detected);
   }
   function setLoadedStatus(username) {
     var count = loadedSkills ? loadedSkills.length : 0;
@@ -453,6 +411,7 @@ export function renderPreviewHtml(requestUrl: string): string {
     var key = username.toLowerCase() + '|' + topicsInput.checked + '|' + forksInput.checked;
     if (key === loadedKey && loadedSkills) {
       if (reapplyLoaded) {
+        skillsCustomized = false;
         applyLoadedSkills(loadedSkills);
         setLoadedStatus(loadedUsername);
         update();
@@ -484,6 +443,7 @@ export function renderPreviewHtml(requestUrl: string): string {
         loadedKey = key;
         loadedSkills = skills;
         loadedUsername = result.data && result.data.username ? result.data.username : username;
+        skillsCustomized = false;
         applyLoadedSkills(skills);
         setLoadedStatus(loadedUsername);
         update();
@@ -507,22 +467,20 @@ export function renderPreviewHtml(requestUrl: string): string {
       loadedKey = '';
       loadedSkills = null;
       loadedUsername = '';
+      skillsCustomized = false;
       setStatus('', false);
       update();
       return;
     }
-    if (modeSelect.value === 'manual') return;
     setStatus('Loading skills from @' + username + '…', false);
     loadTimer = setTimeout(function () {
       loadTimer = null;
-      loadUsernameSkills();
+      loadUsernameSkills(true);
     }, delay);
   }
   function hasReadyInput() {
-    var mode = document.getElementById('mode').value;
-    if (mode !== 'manual' && !document.getElementById('username').value.trim()) return false;
-    if (mode !== 'auto' && !collectSkills()) return false;
-    return true;
+    if (autoModeActive()) return true;
+    return !!collectSkills();
   }
   function update() {
     preview.classList.toggle('dark', document.getElementById('scheme').value === 'dark');
@@ -550,19 +508,13 @@ export function renderPreviewHtml(requestUrl: string): string {
       '  <img alt="GitHub Skill Cloud" src="' + light + '" width="100%">\\n' +
       '</picture>';
   }
-  document.querySelectorAll('input:not(.skill-name):not(.skill-level):not(.icon-toggle):not(.text-toggle):not(.text-color):not(#username):not(#topics):not(#forks), select:not(.skill-name):not(.skill-level):not(.icon-select):not(.text-select):not(#mode)').forEach(function (el) {
+  document.querySelectorAll('input:not(.skill-name):not(.skill-level):not(.icon-toggle):not(.text-toggle):not(.text-color):not(#username):not(#topics):not(#forks), select:not(.skill-name):not(.skill-level):not(.icon-select):not(.text-select)').forEach(function (el) {
     el.addEventListener(el.type === 'number' || el.type === 'text' || el.tagName === 'INPUT' && !el.type ? 'input' : 'change', update);
   });
   usernameInput.addEventListener('input', function () {
-    if (modeSelect.value === 'manual' && usernameInput.value.trim()) {
-      modeSelect.value = 'auto';
-    }
     scheduleUsernameLoad(450);
   });
   usernameInput.addEventListener('change', function () {
-    if (modeSelect.value === 'manual' && usernameInput.value.trim()) {
-      modeSelect.value = 'auto';
-    }
     if (loadTimer) {
       clearTimeout(loadTimer);
       loadTimer = null;
@@ -571,26 +523,6 @@ export function renderPreviewHtml(requestUrl: string): string {
       scheduleUsernameLoad(0);
       return;
     }
-    loadUsernameSkills();
-  });
-  modeSelect.addEventListener('change', function () {
-    var hadPending = false;
-    if (loadTimer) {
-      clearTimeout(loadTimer);
-      loadTimer = null;
-      hadPending = true;
-    }
-    var username = usernameInput.value.trim();
-    if (modeSelect.value === 'manual') {
-      if (hadPending) setStatus('', false);
-      update();
-      return;
-    }
-    if (!username) {
-      update();
-      return;
-    }
-    // Re-apply already fetched skills so auto resets and hybrid merges take effect.
     loadUsernameSkills(true);
   });
   function onSourceFilterChange() {
@@ -598,8 +530,9 @@ export function renderPreviewHtml(requestUrl: string): string {
       clearTimeout(loadTimer);
       loadTimer = null;
     }
-    if (modeSelect.value !== 'manual' && usernameInput.value.trim()) {
-      loadUsernameSkills();
+    if (usernameInput.value.trim()) {
+      skillsCustomized = false;
+      loadUsernameSkills(true);
       return;
     }
     update();
@@ -614,9 +547,9 @@ export function renderPreviewHtml(requestUrl: string): string {
     if (row) {
       if (target.classList.contains('skill-name')) {
         syncRowAssets(row, true);
-        ensureEditableMode();
+        markSkillsCustomized();
       } else if (target.classList.contains('skill-level')) {
-        ensureEditableMode();
+        markSkillsCustomized();
       } else if (target.classList.contains('icon-toggle') || target.classList.contains('text-toggle')) {
         syncRowAssets(row, false);
       } else if (target.classList.contains('text-select')) {
@@ -633,11 +566,11 @@ export function renderPreviewHtml(requestUrl: string): string {
     var row = button.closest('.skill-row');
     if (row) row.remove();
     if (!skillsList.querySelector('.skill-row')) addSkillRow();
-    ensureEditableMode();
+    markSkillsCustomized();
     update();
   });
   document.getElementById('add-skill').addEventListener('click', function () {
-    ensureEditableMode();
+    markSkillsCustomized();
     addSkillRow().focus();
     update();
   });
@@ -654,7 +587,7 @@ export function renderPreviewHtml(requestUrl: string): string {
   document.getElementById('copy').addEventListener('click', function () {
     if (navigator.clipboard) navigator.clipboard.writeText(snippet.textContent || '');
   });
-  if (modeSelect.value !== 'manual' && usernameInput.value.trim()) {
+  if (usernameInput.value.trim()) {
     loadUsernameSkills();
   } else {
     update();
