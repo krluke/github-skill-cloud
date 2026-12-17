@@ -267,11 +267,20 @@ github-skill-cloud/
 │   ├── docker.md                  # Docker Compose / VPS / Tunnel guide
 │   └── troubleshooting.md         # Common problems and fixes
 ├── src/
-│   ├── app.ts                     # Hono app, routes, validation, caching, preview UI, fallback SVGs
+│   ├── app.ts                     # Hono app wiring, routes, request handler, caching
 │   ├── core.ts                    # Runtime-agnostic packing + rendering pipeline
 │   ├── devicon.ts                 # Devicon catalog lookup, SVG parsing, and CDN asset provider
 │   ├── devicon-data.ts            # Generated Devicon v2.18.0 variant metadata
 │   ├── svg-bounds.ts              # Lightweight SVG geometry bounds for tight artwork normalization
+│   ├── http/
+│   │   ├── constants.ts           # SVG content type and cache-control headers
+│   │   ├── responses.ts           # Styled SVG and JSON error responses
+│   │   └── cache-key.ts           # Canonical query serialization and cache key hashing
+│   ├── preview/
+│   │   ├── page.ts                # Self-contained preview HTML page and browser script
+│   │   └── rows.ts                # Preview skill row markup and asset option helpers
+│   ├── skills/
+│   │   └── query-assets.ts        # Query icon/text selections and Devicon asset loading
 │   ├── entrypoints/
 │   │   ├── worker.ts              # Cloudflare Workers entrypoint (bundled fonts)
 │   │   └── node.ts                # Docker / Node.js entrypoint
@@ -286,6 +295,7 @@ github-skill-cloud/
 │   │   └── themes.ts              # Light/dark palettes + contrast helpers
 │   ├── github/
 │   │   ├── client.ts              # GraphQL client + PAT pool rotation
+│   │   ├── repo-loader.ts         # Cached repo loading, token resolution, error mapping
 │   │   └── aggregator.ts          # Log-scaling, topic weighting, hybrid merge
 │   ├── layout/
 │   │   ├── packer.ts              # Canvas-free orthogonal AABB spiral packer

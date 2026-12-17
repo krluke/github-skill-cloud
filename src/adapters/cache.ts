@@ -61,3 +61,24 @@ export function createMemoryCache(options: MemoryCacheOptions = {}): CacheProvid
 
   return { get, set };
 }
+
+export async function safeCacheGet(cache: CacheProvider, key: string): Promise<string | null> {
+  try {
+    return await cache.get(key);
+  } catch {
+    return null;
+  }
+}
+
+export async function safeCacheSet(
+  cache: CacheProvider,
+  key: string,
+  value: string,
+  ttlSeconds: number,
+): Promise<void> {
+  try {
+    await cache.set(key, value, ttlSeconds);
+  } catch {
+    // Cache failures must never turn a valid SVG into an error response.
+  }
+}

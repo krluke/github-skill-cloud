@@ -723,6 +723,12 @@ describe('preview and routing', () => {
     expect(html).toContain('.remove-skill:hover { background: #eaeef2;');
     expect(html).toContain('.asset-select:disabled { background: #f6f8fa; color: #8c959f;');
     expect(html).toContain('prefers-color-scheme: dark');
+    // The copied snippet is a single <picture> element (no duplicate Markdown image)
+    // and always points its two sources at the matching color scheme.
+    expect(html).toContain("lightParams.set('scheme', 'light')");
+    expect(html).toContain("darkParams.set('scheme', 'dark')");
+    expect(html).toContain("'</picture>'");
+    expect(html).not.toContain('![GitHub Skill Cloud]');
     expect(html).toContain('Copy README snippet');
     // Client script keeps image options in sync with the selected skill and checkbox state.
     expect(html).toContain('var DEVICON_ASSETS = ');
