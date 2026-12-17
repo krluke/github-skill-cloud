@@ -822,6 +822,8 @@ describe('preview and routing', () => {
     expect(html).toContain("params.set('textColors', textColors)");
     expect(html).toContain("target.classList.contains('text-color')");
     expect(html).toContain("target.setAttribute('data-customized', 'true')");
+    // Color dragging fires `input` continuously; updates wait for the final `change` event.
+    expect(html).not.toContain("skillsList.addEventListener('input'");
     expect(html).toContain("target.classList.contains('text-select')");
     // Entering a username fetches /api/skills and populates the skill boxes.
     expect(html).toContain("base + '/skills?username=' + encodeURIComponent(username)");

@@ -606,12 +606,8 @@ export function renderPreviewHtml(requestUrl: string): string {
   }
   topicsInput.addEventListener('change', onSourceFilterChange);
   forksInput.addEventListener('change', onSourceFilterChange);
-  skillsList.addEventListener('input', function (event) {
-    var target = event.target;
-    if (!target.classList.contains('text-color')) return;
-    target.setAttribute('data-customized', 'true');
-    update();
-  });
+  // Do not update on the color input's input event: dragging a color picker fires it
+  // continuously and would spam the API. Apply the final color on change instead.
   skillsList.addEventListener('change', function (event) {
     var target = event.target;
     var row = target.closest('.skill-row');
