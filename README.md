@@ -75,7 +75,7 @@ In the preview you can:
 
 - Enter your GitHub username to load detected skills and levels into the skill boxes automatically. Leave the username empty to build a manual skill list instead.
 - Adjust each level, add or remove skill boxes, and optionally enable **Icon** or **Text** to choose Devicon logos or wordmarks. When Default text is used, the color swatch next to **Text** customizes its text color.
-- Choose a theme, shape, size, font, and seed.
+- Choose a theme, shape, font, and seed; use the **Size** slider to scale the cloud (keeping its 2:1 aspect ratio) and the **X position** / **Y position** sliders to move it within the canvas. The cloud is shown inside a GitHub profile-style **Skills** section that follows the selected light or dark scheme.
 - Click **Copy README snippet** to get the exact HTML snippet to paste into your profile README.
 
 ### 4. Manual skills instead of GitHub detection

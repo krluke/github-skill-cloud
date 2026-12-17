@@ -190,6 +190,53 @@ describe('GET /api and /api/cloud', () => {
     expect(await seeded.text()).not.toBe(await defaultSeed.text());
   });
 
+  it('maps size to a 2:1 canvas and shifts the cloud with x/y offsets', async () => {
+    const app = makeApp();
+    const base = await app.request(
+      apiUrl({ mode: 'manual', skills: 'TypeScript:10,React:9', size: '600' }),
+    );
+    expect(base.status).toBe(200);
+    const baseSvg = await base.text();
+    expect(baseSvg).toContain('viewBox="0 0 600 300"');
+    expect(baseSvg).toContain('width="600" height="300"');
+
+    // Equivalent legacy dimensions hit the same cache entry.
+    const legacy = await app.request(
+      apiUrl({ mode: 'manual', skills: 'TypeScript:10,React:9', width: '600', height: '300' }),
+    );
+    expect(legacy.headers.get('x-cache')).toBe('HIT');
+    expect(await legacy.text()).toBe(baseSvg);
+
+    const shifted = await app.request(
+      apiUrl({
+        mode: 'manual',
+        skills: 'TypeScript:10,React:9',
+        size: '600',
+        x: '10',
+        y: '-20',
+      }),
+    );
+    expect(shifted.status).toBe(200);
+    expect(shifted.headers.get('x-cache')).toBe('MISS');
+    const shiftedSvg = await shifted.text();
+    expect(shiftedSvg).not.toBe(baseSvg);
+
+    const firstTranslate = (svg: string): [number, number] => {
+      const match = svg.match(/transform="translate\(([-\d.]+) ([-\d.]+)\)/);
+      if (!match) throw new Error('missing placement transform');
+      return [Number(match[1]), Number(match[2])];
+    };
+    const [baseX, baseY] = firstTranslate(baseSvg);
+    const [shiftedX, shiftedY] = firstTranslate(shiftedSvg);
+    // 10% of 600px width -> +60px; -20% of 300px height -> -60px.
+    expect(shiftedX - baseX).toBeCloseTo(60, 1);
+    expect(shiftedY - baseY).toBeCloseTo(-60, 1);
+
+    const badSize = await app.request(apiUrl({ mode: 'manual', skills: 'React:9', size: '300' }));
+    expect(badSize.status).toBe(400);
+    expect(await badSize.text()).toContain('size');
+  });
+
   it('caches SVG responses and normalizes equivalent queries', async () => {
     const app = makeApp();
     const params = { mode: 'manual', skills: 'TypeScript:10,React:9' };
@@ -718,6 +765,24 @@ describe('preview and routing', () => {
     expect(html).not.toContain('Exclude');
     expect(html).toContain('id="add-skill"');
     expect(html).toContain('id="skill-row-template"');
+    // Width and height are unified into a Size slider with X/Y position sliders.
+    expect(html).not.toContain('<input id="width"');
+    expect(html).not.toContain('<input id="height"');
+    expect(html).toContain('<label for="size">Size</label>');
+    expect(html).toContain(
+      '<input id="size" type="range" min="400" max="1200" step="10" value="840">',
+    );
+    expect(html).toContain('<output id="size-value" for="size">840 × 420</output>');
+    expect(html).toContain('<label for="x">X position</label>');
+    expect(html).toContain(
+      '<input id="x" type="range" min="-50" max="50" step="1" value="0" title="Horizontal position offset from center">',
+    );
+    expect(html).toContain('<output id="x-value" for="x">0%</output>');
+    expect(html).toContain('<label for="y">Y position</label>');
+    expect(html).toContain(
+      '<input id="y" type="range" min="-50" max="50" step="1" value="0" title="Vertical position offset from center">',
+    );
+    expect(html).toContain('<output id="y-value" for="y">0%</output>');
     expect(html).toContain('id="skills-status"');
     expect(html).toContain('role="status"');
     expect(html).toContain('aria-describedby="skills-status"');
@@ -804,6 +869,29 @@ describe('preview and routing', () => {
     expect(html).toContain("'</picture>'");
     expect(html).not.toContain('![GitHub Skill Cloud]');
     expect(html).toContain('Copy README snippet');
+    // The cloud is shown inside a GitHub profile README-style Skills section that
+    // supports light and dark schemes (no avatar or unrelated profile bio text).
+    expect(html).toContain('class="preview card" id="preview"');
+    expect(html).toContain(
+      '<div class="profile-preview" id="profile-preview" aria-label="Skill cloud embedded in a GitHub profile README">',
+    );
+    expect(html).toContain('<h2 class="profile-preview-heading">Skills</h2>');
+    expect(html).toContain('<hr class="profile-preview-rule">');
+    expect(html).toContain(
+      '.profile-preview { border: 1px solid #d0d7de; border-radius: 6px; background: #fff; color: #1f2328;',
+    );
+    expect(html).toContain(
+      '.profile-preview-rule { margin: 0 0 16px; border: 0; border-top: 1px solid #d0d7de; }',
+    );
+    expect(html).toContain(
+      '.preview.dark .profile-preview { border-color: #30363d; background: #0d1117; color: #e6edf3; }',
+    );
+    expect(html).toContain('.preview.dark .profile-preview-rule { border-top-color: #30363d; }');
+    expect(html).toContain(
+      '.preview img { display: block; width: 100%; max-width: 100%; height: auto; border: 0; border-radius: 0; background: transparent; }',
+    );
+    expect(html).not.toContain('I use NixOS btw');
+    expect(html).not.toContain('profile-picture');
     // Client script keeps image options in sync with the selected skill and checkbox state.
     expect(html).toContain('var DEVICON_ASSETS = ');
     expect(html).toContain('cdn.jsdelivr.net/gh/devicons/devicon@v2.18.0/icons');
@@ -817,6 +905,11 @@ describe('preview and routing', () => {
     expect(html).toContain("target.classList.contains('icon-toggle')");
     expect(html).toContain('function deviconAssetFor(skillName)');
     expect(html).toContain('function collectAssets(kind)');
+    expect(html).toContain("params.set('size', document.getElementById('size').value)");
+    expect(html).toContain("params.set('x', document.getElementById('x').value)");
+    expect(html).toContain("params.set('y', document.getElementById('y').value)");
+    expect(html).toContain('function updateRangeLabels()');
+    expect(html).toContain("input.addEventListener('input', updateRangeLabels)");
     expect(html).toContain("params.set('icons', icons)");
     expect(html).toContain("params.set('texts', texts)");
     expect(html).toContain('function collectTextColors()');
@@ -960,6 +1053,34 @@ describe('preview and routing', () => {
     expect(prefilledHtml).not.toContain('"><script>alert(1)');
     expect(prefilledHtml).toContain('<option value="warm-earth" selected>');
     expect(prefilledHtml).toContain('<option value="dark" selected>');
+    // Dark scheme starts the GitHub profile preview in dark mode before JS runs.
+    expect(prefilledHtml).toContain('class="preview card dark" id="preview"');
+
+    // Size and position sliders restore prefilled values and their readouts.
+    const sized = await app.request(
+      'http://localhost/api/preview?mode=manual&skills=TypeScript:10&size=900&x=10&y=-20',
+    );
+    const sizedHtml = await sized.text();
+    expect(sizedHtml).toContain(
+      '<input id="size" type="range" min="400" max="1200" step="10" value="900">',
+    );
+    expect(sizedHtml).toContain('<output id="size-value" for="size">900 × 450</output>');
+    expect(sizedHtml).toContain(
+      '<input id="x" type="range" min="-50" max="50" step="1" value="10" title="Horizontal position offset from center">',
+    );
+    expect(sizedHtml).toContain('<output id="x-value" for="x">10%</output>');
+    expect(sizedHtml).toContain(
+      '<input id="y" type="range" min="-50" max="50" step="1" value="-20" title="Vertical position offset from center">',
+    );
+    expect(sizedHtml).toContain('<output id="y-value" for="y">-20%</output>');
+
+    // Legacy width URLs still open the preview with the linked Size value.
+    const legacy = await app.request(
+      'http://localhost/api/preview?mode=manual&skills=TypeScript:10&width=600&height=300',
+    );
+    expect(await legacy.text()).toContain(
+      '<input id="size" type="range" min="400" max="1200" step="10" value="600">',
+    );
     // Even a manual/hybrid URL with no skills keeps one editable row available.
     expect(skillsListHtml(prefilledHtml).match(/class="skill-row"/g)).toHaveLength(1);
 

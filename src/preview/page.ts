@@ -1,3 +1,4 @@
+import { CANVAS_ASPECT_RATIO } from '../config/query.js';
 import { DEVICON_ICON_BASE_URL, deviconClientData } from '../devicon.js';
 import { escapeXml } from '../util.js';
 import {
@@ -13,6 +14,13 @@ function jsonForScript(value: unknown): string {
     .replace(/>/g, '\\u003e')
     .replace(/&/g, '\\u0026');
 }
+
+function previewRangeValue(value: string, min: number, max: number, fallback: number): number {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(parsed)));
+}
+
 export function renderPreviewHtml(requestUrl: string): string {
   const url = new URL(requestUrl);
   const params = url.searchParams;
@@ -28,8 +36,10 @@ export function renderPreviewHtml(requestUrl: string): string {
   const theme = get('theme', 'coral-navy');
   const scheme = get('scheme', 'light');
   const shape = get('shape', 'rectangle');
-  const width = get('width', '840');
-  const height = get('height', '420');
+  const size = previewRangeValue(get('size', get('width', '840')), 400, 1200, 840);
+  const sizeHeight = size / CANVAS_ASPECT_RATIO;
+  const x = previewRangeValue(get('x', '0'), -50, 50, 0);
+  const y = previewRangeValue(get('y', '0'), -50, 50, 0);
   const font = get('font', 'condensed');
   const seed = get('seed', '42');
   const topics = get('topics', 'true') !== 'false';
@@ -58,13 +68,23 @@ export function renderPreviewHtml(requestUrl: string): string {
   .check { display: flex; align-items: center; gap: 6px; font-size: 13px; }
   .check input { width: auto; }
   button { font: inherit; padding: 8px 12px; border-radius: 6px; border: 0; background: #0969da; color: #fff; cursor: pointer; font-weight: 600; }
-  .preview { display: grid; gap: 12px; place-items: center; }
-  .preview img { max-width: 100%; height: auto; border-radius: 8px; border: 1px solid #d0d7de; background: #fff; }
-  .preview.dark img { background: #0d1117; }
+  .preview { display: grid; gap: 12px; align-content: start; }
+  .preview.dark { background: #0d1117; border-color: #30363d; color: #e6edf3; }
+  .profile-preview { border: 1px solid #d0d7de; border-radius: 6px; background: #fff; color: #1f2328; padding: 16px 24px 24px; }
+  .preview.dark .profile-preview { border-color: #30363d; background: #0d1117; color: #e6edf3; }
+  .profile-preview-heading { margin: 0 0 8px; font-size: 16px; line-height: 1.25; font-weight: 600; }
+  .profile-preview-rule { margin: 0 0 16px; border: 0; border-top: 1px solid #d0d7de; }
+  .preview.dark .profile-preview-rule { border-top-color: #30363d; }
+  .profile-preview-cloud { display: grid; place-items: center; min-height: 220px; }
+  .preview img { display: block; width: 100%; max-width: 100%; height: auto; border: 0; border-radius: 0; background: transparent; }
   pre { width: 100%; box-sizing: border-box; overflow: auto; background: #f6f8fa; border: 1px solid #d0d7de; border-radius: 8px; padding: 10px; font-size: 12px; margin: 0; }
+  .preview.dark pre { background: #161b22; border-color: #30363d; color: #e6edf3; }
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .field { display: grid; gap: 4px; font-size: 12px; font-weight: 600; }
   .field-head { display: flex; align-items: center; justify-content: space-between; }
+  .field-head label { display: inline; }
+  .field-head output { font-size: 12px; font-weight: 400; color: #57606a; }
+  input[type="range"] { width: 100%; margin: 0; padding: 0; border: 0; background: transparent; accent-color: #0969da; }
   .field-hint { margin: 0; min-height: 16px; font-size: 12px; font-weight: 400; color: #57606a; }
   .field-hint.error { color: #cf222e; }
   .icon-btn { padding: 2px 9px; line-height: 1.4; background: #f6f8fa; color: #1f2328; border: 1px solid #d0d7de; }
@@ -137,13 +157,28 @@ export function renderPreviewHtml(requestUrl: string): string {
           </select>
         </label>
       </div>
+      <div class="field">
+        <div class="field-head">
+          <label for="size">Size</label>
+          <output id="size-value" for="size">${size} × ${sizeHeight}</output>
+        </div>
+        <input id="size" type="range" min="400" max="1200" step="10" value="${size}">
+      </div>
       <div class="row">
-        <label>Width (400-1200)
-          <input id="width" type="number" min="400" max="1200" value="${escapeXml(width)}">
-        </label>
-        <label>Height (200-800)
-          <input id="height" type="number" min="200" max="800" value="${escapeXml(height)}">
-        </label>
+        <div class="field">
+          <div class="field-head">
+            <label for="x">X position</label>
+            <output id="x-value" for="x">${x}%</output>
+          </div>
+          <input id="x" type="range" min="-50" max="50" step="1" value="${x}" title="Horizontal position offset from center">
+        </div>
+        <div class="field">
+          <div class="field-head">
+            <label for="y">Y position</label>
+            <output id="y-value" for="y">${y}%</output>
+          </div>
+          <input id="y" type="range" min="-50" max="50" step="1" value="${y}" title="Vertical position offset from center">
+        </div>
       </div>
       <div class="field">
         <label for="seed">Seed</label>
@@ -157,8 +192,14 @@ export function renderPreviewHtml(requestUrl: string): string {
       <button id="copy" type="button">Copy README snippet</button>
     </div>
   </section>
-  <section class="preview card" id="preview">
-    <img id="cloud" alt="Skill cloud preview">
+  <section class="preview card${scheme === 'dark' ? ' dark' : ''}" id="preview">
+    <div class="profile-preview" id="profile-preview" aria-label="Skill cloud embedded in a GitHub profile README">
+      <h2 class="profile-preview-heading">Skills</h2>
+      <hr class="profile-preview-rule">
+      <div class="profile-preview-cloud">
+        <img id="cloud" alt="Skill cloud preview">
+      </div>
+    </div>
     <pre id="snippet"></pre>
   </section>
 </main>
@@ -189,8 +230,9 @@ export function renderPreviewHtml(requestUrl: string): string {
     params.set('theme', document.getElementById('theme').value);
     params.set('scheme', document.getElementById('scheme').value);
     params.set('shape', document.getElementById('shape').value);
-    params.set('width', document.getElementById('width').value);
-    params.set('height', document.getElementById('height').value);
+    params.set('size', document.getElementById('size').value);
+    params.set('x', document.getElementById('x').value);
+    params.set('y', document.getElementById('y').value);
     params.set('font', document.getElementById('font').value);
     params.set('seed', document.getElementById('seed').value);
     if (!document.getElementById('topics').checked) params.set('topics', 'false');
@@ -539,6 +581,24 @@ export function renderPreviewHtml(requestUrl: string): string {
   }
   topicsInput.addEventListener('change', onSourceFilterChange);
   forksInput.addEventListener('change', onSourceFilterChange);
+  function updateRangeLabels() {
+    var sizeInput = document.getElementById('size');
+    var sizeOutput = document.getElementById('size-value');
+    if (sizeInput && sizeOutput) {
+      var size = Number(sizeInput.value);
+      sizeOutput.textContent = size + ' × ' + (size / 2);
+    }
+    var xInput = document.getElementById('x');
+    var xOutput = document.getElementById('x-value');
+    if (xInput && xOutput) xOutput.textContent = (Number(xInput.value) || 0) + '%';
+    var yInput = document.getElementById('y');
+    var yOutput = document.getElementById('y-value');
+    if (yInput && yOutput) yOutput.textContent = (Number(yInput.value) || 0) + '%';
+  }
+  ['size', 'x', 'y'].forEach(function (id) {
+    var input = document.getElementById(id);
+    if (input) input.addEventListener('input', updateRangeLabels);
+  });
   // Do not update on the color input's input event: dragging a color picker fires it
   // continuously and would spam the API. Apply the final color on change instead.
   skillsList.addEventListener('change', function (event) {
@@ -587,6 +647,7 @@ export function renderPreviewHtml(requestUrl: string): string {
   document.getElementById('copy').addEventListener('click', function () {
     if (navigator.clipboard) navigator.clipboard.writeText(snippet.textContent || '');
   });
+  updateRangeLabels();
   if (usernameInput.value.trim()) {
     loadUsernameSkills();
   } else {
