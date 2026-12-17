@@ -916,6 +916,45 @@ describe('preview and routing', () => {
     expect((await app.request(url, { headers: headersB }, lenient)).status).toBe(429);
   });
 
+  it('uses Cloudflare Workers Rate Limiting bindings when present', async () => {
+    const binding = {
+      limit: vi
+        .fn()
+        .mockResolvedValueOnce({ success: true })
+        .mockResolvedValueOnce({ success: false }),
+    };
+    const app = makeApp({
+      runtime: 'workers',
+      rateLimit: { max: 2, windowSeconds: 60, autoMax: 1, autoWindowSeconds: 60 },
+    });
+    const url = apiUrl({ mode: 'manual', skills: 'TypeScript:10' });
+    const headers = { 'cf-connecting-ip': '203.0.113.20' };
+    const env = { RATE_LIMIT: binding } as never;
+
+    expect((await app.request(url, { headers }, env)).status).toBe(200);
+    const limited = await app.request(url, { headers }, env);
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get('retry-after')).toBe('60');
+    expect(binding.limit).toHaveBeenCalledWith({ key: '203.0.113.20' });
+  });
+
+  it('honors RATE_LIMIT_* overrides instead of the Workers binding', async () => {
+    const binding = {
+      limit: vi.fn(async () => ({ success: false })),
+    };
+    const app = makeApp({
+      runtime: 'workers',
+      rateLimit: { max: 2, windowSeconds: 60, autoMax: 1, autoWindowSeconds: 60 },
+    });
+    const url = apiUrl({ mode: 'manual', skills: 'TypeScript:10' });
+    const headers = { 'cf-connecting-ip': '203.0.113.21' };
+    const env = { RATE_LIMIT: binding, RATE_LIMIT_MAX: '1' } as never;
+
+    expect((await app.request(url, { headers }, env)).status).toBe(200);
+    expect((await app.request(url, { headers }, env)).status).toBe(429);
+    expect(binding.limit).not.toHaveBeenCalled();
+  });
+
   it('still serves SVGs when cache reads and writes throw', async () => {
     const brokenCache = {
       async get(): Promise<string | null> {

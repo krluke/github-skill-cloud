@@ -17,6 +17,11 @@ export interface RateLimiter {
   check(key: string, policy: RateLimitPolicy): Promise<RateLimitResult>;
 }
 
+/** Structural type of the Cloudflare Workers Rate Limiting API binding. */
+export interface RateLimitBinding {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
+}
+
 interface MemoryBucket {
   count: number;
   resetAt: number;
@@ -90,9 +95,9 @@ export function createMemoryRateLimiter(
 }
 
 /**
- * Workers Cache API limiter. Counts are best-effort and scoped to the edge
- * location, avoiding extra bindings while still stopping trivial loops. Use
- * Cloudflare WAF rate limiting for hard global enforcement.
+ * Workers Cache API limiter. Used as a fallback when the native Workers Rate
+ * Limiting binding is missing (or when RATE_LIMIT_* env overrides are set).
+ * Counts are best-effort and scoped to the edge location.
  */
 export function createCacheRateLimiter(
   cache: CacheProvider,
@@ -112,6 +117,36 @@ export function createCacheRateLimiter(
       const count = (Number.isFinite(previous) && previous >= 0 ? previous : 0) + 1;
       await safeCacheSet(cache, cacheKey, String(count), policy.windowSeconds);
       return resultFor(count, policy, resetAt, current);
+    },
+  };
+}
+
+/**
+ * Cloudflare Workers Rate Limiting API adapter. The configured binding owns
+ * the actual limit/period (see `[[ratelimits]]` in wrangler.toml); the policy
+ * only supplies the fallback and the Retry-After window. If the binding is
+ * unavailable or throws, requests fall through to the fallback limiter.
+ */
+export function createBindingRateLimiter(
+  binding: RateLimitBinding,
+  fallback: RateLimiter,
+): RateLimiter {
+  return {
+    async check(key, rawPolicy) {
+      const policy = normalizePolicy(rawPolicy);
+      try {
+        const result = await binding.limit({ key });
+        if (typeof result?.success === 'boolean') {
+          return {
+            allowed: result.success,
+            remaining: result.success ? Math.max(0, policy.max - 1) : 0,
+            retryAfterSeconds: policy.windowSeconds,
+          };
+        }
+      } catch {
+        // Fall through to the cache/memory limiter.
+      }
+      return fallback.check(key, policy);
     },
   };
 }

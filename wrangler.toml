@@ -9,5 +9,26 @@ compatibility_date = "2026-01-01"
 # Multiple tokens may be supplied as a comma-separated list.
 # See docs/github-tokens.md and docs/cloudflare-workers.md for details.
 
+# Built-in Workers Rate Limiting API bindings. These work on *.workers.dev;
+# WAF rate-limiting rules require a custom domain on a Cloudflare zone.
+# Counts are approximate and enforced per Cloudflare location (period: 10 or 60s).
+# `namespace_id` must be a positive integer unique within your Cloudflare account;
+# choose different numbers if another Worker already uses these IDs.
+[[ratelimits]]
+name = "RATE_LIMIT"
+namespace_id = "8404201"
+
+  [ratelimits.simple]
+  limit = 120
+  period = 60
+
+[[ratelimits]]
+name = "AUTO_RATE_LIMIT"
+namespace_id = "8404202"
+
+  [ratelimits.simple]
+  limit = 30
+  period = 60
+
 [observability]
 enabled = true

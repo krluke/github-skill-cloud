@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createMemoryCache } from '../src/adapters/cache.js';
-import { createCacheRateLimiter, createMemoryRateLimiter } from '../src/adapters/rate-limit.js';
+import {
+  createBindingRateLimiter,
+  createCacheRateLimiter,
+  createMemoryRateLimiter,
+} from '../src/adapters/rate-limit.js';
 import { clientIp } from '../src/http/client-ip.js';
 
 describe('clientIp', () => {
@@ -78,5 +82,30 @@ describe('cache rate limiter', () => {
       },
     });
     expect((await limiter.check('ip', { max: 1, windowSeconds: 60 })).allowed).toBe(true);
+  });
+});
+
+describe('Workers Rate Limiting binding adapter', () => {
+  it('uses the binding decision and reports the policy window in Retry-After', async () => {
+    const binding = {
+      limit: vi.fn(async () => ({ success: false })),
+    };
+    const limiter = createBindingRateLimiter(binding, createMemoryRateLimiter());
+    const result = await limiter.check('203.0.113.10', { max: 120, windowSeconds: 60 });
+    expect(binding.limit).toHaveBeenCalledWith({ key: '203.0.113.10' });
+    expect(result.allowed).toBe(false);
+    expect(result.retryAfterSeconds).toBe(60);
+  });
+
+  it('falls back to the local limiter when the binding throws', async () => {
+    const binding = {
+      limit: vi.fn(async () => {
+        throw new Error('binding unavailable');
+      }),
+    };
+    const limiter = createBindingRateLimiter(binding, createMemoryRateLimiter());
+    const policy = { max: 1, windowSeconds: 60 };
+    expect((await limiter.check('ip', policy)).allowed).toBe(true);
+    expect((await limiter.check('ip', policy)).allowed).toBe(false);
   });
 });

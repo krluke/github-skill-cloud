@@ -3,9 +3,11 @@ import type { CacheProvider } from './adapters/cache.js';
 import { createMemoryCache, safeCacheGet, safeCacheSet } from './adapters/cache.js';
 import type { FontProvider } from './adapters/font.js';
 import {
+  createBindingRateLimiter,
   createCacheRateLimiter,
   createMemoryRateLimiter,
   type RateLimiter,
+  type RateLimitBinding,
   type RateLimitPolicy,
   type RateLimitResult,
 } from './adapters/rate-limit.js';
@@ -36,6 +38,9 @@ export interface AppEnv extends GitHubEnv {
   RATE_LIMIT_WINDOW_SECONDS?: string;
   AUTO_RATE_LIMIT_MAX?: string;
   AUTO_RATE_LIMIT_WINDOW_SECONDS?: string;
+  /** Cloudflare Workers Rate Limiting API bindings (works on *.workers.dev). */
+  RATE_LIMIT?: RateLimitBinding;
+  AUTO_RATE_LIMIT?: RateLimitBinding;
 }
 
 export interface RateLimitOptions {
@@ -84,6 +89,12 @@ function envPositiveInt(value: string | undefined, fallback: number): number {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
 }
 
+function hasPositiveEnvOverride(value: string | undefined): boolean {
+  if (!value) return false;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0;
+}
+
 function retryHeaders(result: RateLimitResult): Record<string, string> {
   return { 'Retry-After': String(result.retryAfterSeconds) };
 }
@@ -114,11 +125,19 @@ export function createApp(options: AppOptions): Hono<{ Bindings: AppEnv }> {
     options.devicon ?? createFetchDeviconAssetProvider({ fetchImpl: options.fetchImpl });
   const rateLimitDefaults: Required<RateLimitOptions> | null =
     options.rateLimit === false ? null : { ...DEFAULT_RATE_LIMIT, ...(options.rateLimit ?? {}) };
-  const rateLimiter: RateLimiter =
-    options.rateLimiter ??
-    (runtime === 'workers'
+  const fallbackRateLimiter: RateLimiter =
+    runtime === 'workers'
       ? createCacheRateLimiter(cache, { now })
-      : createMemoryRateLimiter({ now }));
+      : createMemoryRateLimiter({ now });
+  const bindingLimiters = new WeakMap<RateLimitBinding, RateLimiter>();
+  const bindingLimiterFor = (binding: RateLimitBinding): RateLimiter => {
+    let limiter = bindingLimiters.get(binding);
+    if (!limiter) {
+      limiter = createBindingRateLimiter(binding, fallbackRateLimiter);
+      bindingLimiters.set(binding, limiter);
+    }
+    return limiter;
+  };
 
   const limitPolicies = (
     env: AppEnv | undefined,
@@ -149,7 +168,17 @@ export function createApp(options: AppOptions): Hono<{ Bindings: AppEnv }> {
   ): Promise<RateLimitResult | null> => {
     const policies = limitPolicies(env);
     if (!policies) return null;
-    const result = await rateLimiter.check(scope === 'auto' ? `${ip}:auto` : ip, policies[scope]);
+    const hasOverride =
+      scope === 'auto'
+        ? hasPositiveEnvOverride(env?.AUTO_RATE_LIMIT_MAX) ||
+          hasPositiveEnvOverride(env?.AUTO_RATE_LIMIT_WINDOW_SECONDS)
+        : hasPositiveEnvOverride(env?.RATE_LIMIT_MAX) ||
+          hasPositiveEnvOverride(env?.RATE_LIMIT_WINDOW_SECONDS);
+    const binding = scope === 'auto' ? env?.AUTO_RATE_LIMIT : env?.RATE_LIMIT;
+    const limiter =
+      options.rateLimiter ??
+      (!hasOverride && binding ? bindingLimiterFor(binding) : fallbackRateLimiter);
+    const result = await limiter.check(scope === 'auto' ? `${ip}:auto` : ip, policies[scope]);
     return result.allowed ? null : result;
   };
 

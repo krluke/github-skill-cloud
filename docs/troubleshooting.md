@@ -106,7 +106,7 @@ The app limits requests per client IP (default: 120 requests/minute generally, 3
 
 - Wait and retry, or check whether a script is looping over unique URLs (identical images are cached).
 - For your own deployment, override `RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_SECONDS`, `AUTO_RATE_LIMIT_MAX`, and `AUTO_RATE_LIMIT_WINDOW_SECONDS`. Behind a reverse proxy, ensure the proxy forwards `X-Forwarded-For` or `CF-Connecting-IP` so clients do not all share one bucket.
-- Cloudflare deployments should also use a WAF rate-limiting rule for hard global enforcement; see the [Cloudflare Workers guide](cloudflare-workers.md#protect-the-worker-from-abuse).
+- On Cloudflare Workers, per-IP limits use the native Rate Limiting API bindings configured in `wrangler.toml`, which work on `*.workers.dev` (per-location, approximate). To change them, edit the `[[ratelimits]]` limit/period values in `wrangler.toml` and redeploy. WAF rate-limiting rules require a custom domain attached to a Cloudflare zone and do not apply to `*.workers.dev`; see the [Cloudflare Workers guide](cloudflare-workers.md#protect-the-worker-from-abuse).
 
 ## Cloudflare Workers
 

@@ -6,6 +6,8 @@
 GITHUB_TOKENS=
 
 # Optional per-client rate limits (positive integers; defaults shown).
+# On Workers, setting these overrides uses the cache-based limiter instead of
+# the native RATE_LIMIT / AUTO_RATE_LIMIT bindings in wrangler.toml.
 # RATE_LIMIT_MAX=120
 # RATE_LIMIT_WINDOW_SECONDS=60
 # AUTO_RATE_LIMIT_MAX=30

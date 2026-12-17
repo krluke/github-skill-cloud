@@ -190,14 +190,34 @@ The Worker secret `GITHUB_TOKENS` is stored in Cloudflare, not in GitHub. Normal
 
 ### Protect the Worker from abuse
 
-The Worker has built-in per-IP rate limiting (120 requests/minute generally, 30 GitHub lookups/minute for `auto`/`hybrid` and `/api/skills`) and returns `429` with `Retry-After`. You can override the defaults with Worker vars/secrets `RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_SECONDS`, `AUTO_RATE_LIMIT_MAX`, and `AUTO_RATE_LIMIT_WINDOW_SECONDS` (for example, in `wrangler.toml` under `[vars]` or the Cloudflare dashboard).
+The Worker enforces per-IP rate limits (120 requests/minute generally, 30 GitHub lookups/minute for `auto`/`hybrid` and `/api/skills`) and returns `429` with `Retry-After`.
 
-Because the Worker-side limiter uses the Cache API and is best-effort per edge location, add a Cloudflare rate-limiting rule for hard global protection and to limit CPU-heavy render requests:
+On Cloudflare Workers, this uses Cloudflare's **native Rate Limiting API binding**, configured in `wrangler.toml`:
 
-1. Open **Cloudflare Dashboard → your zone or account → Security → WAF → Rate limiting rules** (for a `workers.dev` hostname, use the **Account**-level **Security → WAF** tools or a Custom Domain).
-2. Create a rule matching the Worker route or hostname (for example, `http.request.uri.path matches "^/api"` and not `/api/preview` if you want to allow the preview page).
-3. Set a threshold such as **60 requests per minute per IP** and choose **Block** or **Managed Challenge** for excess requests. Requests that pass still hit the app-level limiter.
-4. Optionally add a **Cache Rule** for `/api` with an edge TTL of 4–12 hours to reduce origin CPU; the app already sends `Cache-Control` headers.
+```toml
+[[ratelimits]]
+name = "RATE_LIMIT"
+namespace_id = "8404201"
+  [ratelimits.simple]
+  limit = 120
+  period = 60
+
+[[ratelimits]]
+name = "AUTO_RATE_LIMIT"
+namespace_id = "8404202"
+  [ratelimits.simple]
+  limit = 30
+  period = 60
+```
+
+This works on `*.workers.dev` without a custom domain. The bindings deploy with `wrangler deploy` (or a push to `main`). Cloudflare enforces these limits approximately per Cloudflare location, and counts are eventually consistent. `namespace_id` values must be positive integers unique within your Cloudflare account; change them if another Worker already uses the same IDs.
+
+Notes:
+
+- To change the Worker-native thresholds, edit the `limit`/`period` values in `wrangler.toml` and redeploy (`period` must be `10` or `60`).
+- `RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_SECONDS`, `AUTO_RATE_LIMIT_MAX`, and `AUTO_RATE_LIMIT_WINDOW_SECONDS` can override limits via Worker vars/secrets. When any override is set for a scope, the app uses its Cache API fallback limiter so the custom policy is honored.
+- If the binding is missing or errors, the app falls back to a Cache API limiter (best-effort per edge location).
+- **Cloudflare WAF rate-limiting rules require a custom domain attached to a Cloudflare zone; they do not apply to `*.workers.dev`.** If you later add a custom domain, you can optionally add a WAF rate-limiting rule as an extra layer. For a strict global limit across locations, Cloudflare recommends Durable Objects (see the [Workers Rate Limiting docs](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)).
 
 ### Optional: custom domain
 
@@ -205,11 +225,12 @@ Because the Worker-side limiter uses the Cache API and is best-effort per edge l
 2. Open **Workers & Pages → github-skill-cloud → Settings → Domains & Routes**.
 3. Choose **Add Custom Domain**, enter a hostname such as `skill-cloud.yourdomain.com`, and wait for DNS/certificate setup.
 4. Use `https://skill-cloud.yourdomain.com` as `$BASE` and in the README embed snippet.
+5. With a custom domain, you can optionally add zone-level **Security → WAF → Rate limiting rules** or **Cache Rules** for extra protection; these do not apply to the `workers.dev` hostname.
 
 ## Workers notes
 
-- **CPU limits:** Local `wrangler dev` does not enforce Cloudflare's production CPU limits. Test deployed with small and larger clouds. The app bounds work to at most 50 skills per render and cached responses absorb repeat traffic; for abuse or high-traffic protection, configure a WAF rate-limiting rule. If `wrangler tail` shows CPU/time-limit errors (`1102` or similar), reduce skill count/size or enable Workers Paid for higher limits.
-- **Rate limiting:** App-level fixed-window limits return `429` with `Retry-After`. The Worker limiter uses `caches.default`, so counts are best-effort per edge location; use Cloudflare WAF rate limiting for global enforcement.
+- **CPU limits:** Local `wrangler dev` does not enforce Cloudflare's production CPU limits. Test deployed with small and larger clouds. The app bounds work to at most 50 skills per render and cached responses absorb repeat traffic; the Workers Rate Limiting binding also caps request volume. If `wrangler tail` shows CPU/time-limit errors (`1102` or similar), reduce skill count/size or enable Workers Paid for higher limits.
+- **Rate limiting:** App-level limits return `429` with `Retry-After`. The Worker prefers the native Rate Limiting API bindings (`RATE_LIMIT` / `AUTO_RATE_LIMIT`), which work on `*.workers.dev` and are approximate per Cloudflare location; the Cache API limiter is only a fallback or used when `RATE_LIMIT_*` env overrides are set.
 - **Caching:** The Worker uses the Workers Cache API (`caches.default`) for query and GitHub-data caching, with a 4-hour TTL. `GET /api/preview` and error responses are intentionally `no-store`.
 - **Secrets:** `.dev.vars` is local only; `wrangler secret put` is production only. Never commit either value.
 - **Before deploying code changes:** run `npm run build` (or use `npm run deploy:worker`, which builds first). Re-running `wrangler secret put` is only needed when the token changes.
