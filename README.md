@@ -39,22 +39,22 @@ Open your `README.md` for editing. Paste this where you want the cloud to appear
   <picture>
     <source
       media="(prefers-color-scheme: dark)"
-      srcset="https://github-skill-cloud.luke-kobayashi.workers.dev/api?username=YOUR_USERNAME&theme=coral-navy&scheme=dark"
+      srcset="https://github-skill-cloud.krluke.workers.dev/api?username=YOUR_USERNAME&theme=coral-navy&scheme=dark"
     />
     <source
       media="(prefers-color-scheme: light)"
-      srcset="https://github-skill-cloud.luke-kobayashi.workers.dev/api?username=YOUR_USERNAME&theme=coral-navy&scheme=light"
+      srcset="https://github-skill-cloud.krluke.workers.dev/api?username=YOUR_USERNAME&theme=coral-navy&scheme=light"
     />
     <img
       alt="GitHub Skill Cloud"
-      src="https://github-skill-cloud.luke-kobayashi.workers.dev/api?username=YOUR_USERNAME&theme=coral-navy&scheme=light"
+      src="https://github-skill-cloud.krluke.workers.dev/api?username=YOUR_USERNAME&theme=coral-navy&scheme=light"
       width="100%"
     />
   </picture>
 </p>
 ```
 
-Replace `YOUR_USERNAME` with your GitHub username. If you are using a different deployment (for example, your own custom domain), also replace `github-skill-cloud.luke-kobayashi.workers.dev` with that deployment's hostname.
+Replace `YOUR_USERNAME` with your GitHub username. If you are using a different deployment (for example, your own custom domain), also replace `github-skill-cloud.krluke.workers.dev` with that deployment's hostname.
 
 The `<picture>` element lets GitHub choose the dark or light version based on the visitor's theme.
 
@@ -62,7 +62,7 @@ The `<picture>` element lets GitHub choose the dark or light version based on th
 
 If you prefer to design the cloud visually, open the hosted preview page in your browser:
 
-**https://github-skill-cloud.luke-kobayashi.workers.dev/api/preview**
+**https://github-skill-cloud.krluke.workers.dev/api/preview**
 
 In the preview you can:
 
@@ -78,7 +78,7 @@ If you do not want the cloud to be generated from your GitHub repositories, you 
 ```html
 <img
   alt="GitHub Skill Cloud"
-  src="https://github-skill-cloud.luke-kobayashi.workers.dev/api?mode=manual&skills=TypeScript:10,React:9,Docker:7"
+  src="https://github-skill-cloud.krluke.workers.dev/api?mode=manual&skills=TypeScript:10,React:9,Docker:7"
   width="100%"
 />
 ```
