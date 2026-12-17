@@ -103,7 +103,7 @@ export function renderSvg(placements: readonly Placement[], options: RenderOptio
 
     lines.push('  <g>');
     for (const placement of placements) {
-      const fill = palette[placement.colorSlot] ?? palette[3];
+      const fill = placement.textColor ?? palette[placement.colorSlot] ?? palette[3];
       if (placement.artwork) {
         lines.push(`    ${artworkSvg(placement, fill, mode)}`);
         continue;
@@ -117,7 +117,7 @@ export function renderSvg(placements: readonly Placement[], options: RenderOptio
   } else {
     lines.push('  <g>');
     for (const placement of placements) {
-      const fill = palette[placement.colorSlot] ?? palette[3];
+      const fill = placement.textColor ?? palette[placement.colorSlot] ?? palette[3];
       if (placement.artwork) {
         lines.push(`    ${artworkSvg(placement, fill, mode)}`);
         continue;

@@ -24,15 +24,17 @@ function selectionForSkill(
 }
 
 export function applyQueryAssets(skills: readonly CloudSkill[], query: ParsedQuery): CloudSkill[] {
-  if (!query.icons && !query.texts) return [...skills];
+  if (!query.icons && !query.texts && !query.textColors) return [...skills];
   return skills.map((skill) => {
     const icon = selectionForSkill(query.icons, skill.name);
     const text = selectionForSkill(query.texts, skill.name);
-    if (icon === undefined && text === undefined) return skill;
+    const textColor = selectionForSkill(query.textColors, skill.name);
+    if (icon === undefined && text === undefined && textColor === undefined) return skill;
     return {
       ...skill,
       ...(icon !== undefined ? { icon } : {}),
       ...(text !== undefined ? { text } : {}),
+      ...(textColor !== undefined ? { textColor } : {}),
     };
   });
 }

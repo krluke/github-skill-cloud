@@ -248,6 +248,73 @@ describe('generateCloud', () => {
     expect(text.svg).not.toContain('>React</text>');
   });
 
+  it('applies custom default text colors in path and text modes and ignores them for wordmarks', () => {
+    const assets = new Map<string, LoadedDeviconAsset>([
+      [
+        'react:original',
+        parseDeviconSvg(
+          '<svg viewBox="0 0 128 128"><circle id="atom" cx="64" cy="64" r="11"/></svg>',
+          'react',
+          'original',
+        )!,
+      ],
+      [
+        'react:original-wordmark',
+        parseDeviconSvg(
+          '<svg viewBox="0 0 128 64"><path d="M0 0h10v10z"/></svg>',
+          'react',
+          'original-wordmark',
+        )!,
+      ],
+    ]);
+    const fonts = createNodeFontProvider();
+    const baseConfig = {
+      width: 600,
+      height: 300,
+      theme: 'coral-navy' as const,
+      shape: 'rectangle' as const,
+      font: 'condensed' as const,
+      fillGaps: false,
+    };
+
+    const colored = renderScheme({
+      skills: [
+        { name: 'Node.js', level: 9, textColor: '#123456' },
+        { name: 'React', level: 8, icon: 'original', textColor: '#abcdef' },
+        { name: 'TypeScript', level: 7, textColor: 'not-a-color' },
+      ],
+      config: { ...baseConfig, outputMode: 'path' },
+      scheme: 'light',
+      fonts,
+      assets,
+    });
+    expect(colored.svg).toContain('fill="#123456"');
+    expect(colored.svg).toContain('fill="#abcdef"');
+    expect(colored.svg).not.toContain('not-a-color');
+    expect(colored.svg).toContain('id="dv-react-original-atom"');
+    expect(colored.svg).toContain('<use href="#w0" fill="#123456"');
+    // TypeScript has an invalid custom color and keeps its palette slot fill.
+    expect(colored.svg).toContain('<use href="#w1" fill="#1B2A4A"');
+
+    const textMode = renderScheme({
+      skills: [{ name: 'Node.js', level: 9, textColor: '#123456' }],
+      config: { ...baseConfig, outputMode: 'text' },
+      scheme: 'dark',
+      fonts,
+    });
+    expect(textMode.svg).toContain('font-weight="700" fill="#123456">Node.js</text>');
+
+    const wordmark = renderScheme({
+      skills: [{ name: 'React', level: 9, text: 'original-wordmark', textColor: '#ff0000' }],
+      config: { ...baseConfig, outputMode: 'path' },
+      scheme: 'light',
+      fonts,
+      assets,
+    });
+    expect(wordmark.svg).toContain('<path d="M0 0h10v10z"/>');
+    expect(wordmark.svg).not.toContain('#ff0000');
+  });
+
   it('sizes trimmed artwork strictly by level and normalizes viewBox padding', () => {
     const fonts = createNodeFontProvider();
     const padded = parseDeviconSvg(

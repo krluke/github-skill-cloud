@@ -99,22 +99,23 @@ Returns `Content-Type: image/svg+xml; charset=utf-8`. Successful responses are c
 Cache-Control: public, max-age=14400, s-maxage=14400, stale-while-revalidate=86400
 ```
 
-| Parameter  | Default      | Description                                                                                                                                             |
-| ---------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `username` | —            | GitHub username. Required for `auto` and `hybrid` modes.                                                                                                |
-| `skills`   | —            | Manual skill list as `Name:Level` pairs, e.g. `TypeScript:10,React:9,Docker:7`.                                                                         |
-| `icons`    | —            | Per-skill Devicon icon variants as `Name:Variant` pairs, e.g. `React:original,TypeScript:plain`. `default` uses the skill's first Devicon icon variant. |
-| `texts`    | —            | Per-skill Devicon wordmark variants as `Name:Variant` pairs, e.g. `React:original-wordmark`. `default` keeps the font-rendered skill name.              |
-| `mode`     | `auto`       | `auto` (GitHub only), `manual` (`skills` only), or `hybrid` (GitHub + `skills` overrides).                                                              |
-| `theme`    | `coral-navy` | `coral-navy`, `warm-earth`, `github-modern`, `ocean-teal`, or `monochrome`.                                                                             |
-| `scheme`   | `light`      | `light` or `dark`.                                                                                                                                      |
-| `shape`    | `rectangle`  | `rectangle` or `ellipse`.                                                                                                                               |
-| `width`    | `840`        | Canvas width in px, `400–1200`.                                                                                                                         |
-| `height`   | `420`        | Canvas height in px, `200–800`.                                                                                                                         |
-| `font`     | `condensed`  | `condensed` (Roboto Condensed), `sans` (Inter), or `mono` (JetBrains Mono).                                                                             |
-| `topics`   | `true`       | Include repository topics alongside languages (`true`/`false`).                                                                                         |
-| `forks`    | `false`      | Include forked repositories (`true`/`false`).                                                                                                           |
-| `seed`     | `42`         | PRNG seed for deterministic layouts; `0–4294967295`.                                                                                                    |
+| Parameter    | Default      | Description                                                                                                                                                                                                          |
+| ------------ | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `username`   | —            | GitHub username. Required for `auto` and `hybrid` modes.                                                                                                                                                             |
+| `skills`     | —            | Manual skill list as `Name:Level` pairs, e.g. `TypeScript:10,React:9,Docker:7`.                                                                                                                                      |
+| `icons`      | —            | Per-skill Devicon icon variants as `Name:Variant` pairs, e.g. `React:original,TypeScript:plain`. `default` uses the skill's first Devicon icon variant.                                                              |
+| `texts`      | —            | Per-skill Devicon wordmark variants as `Name:Variant` pairs, e.g. `React:original-wordmark`. `default` keeps the font-rendered skill name.                                                                           |
+| `textColors` | —            | Per-skill custom colors for Default (font-rendered) text as `Name:Color` pairs, e.g. `React:#ff6b5b,TypeScript:0a8`. Accepts 3- or 6-digit hex colors with an optional `#`; ignored when a wordmark variant is used. |
+| `mode`       | `auto`       | `auto` (GitHub only), `manual` (`skills` only), or `hybrid` (GitHub + `skills` overrides).                                                                                                                           |
+| `theme`      | `coral-navy` | `coral-navy`, `warm-earth`, `github-modern`, `ocean-teal`, or `monochrome`.                                                                                                                                          |
+| `scheme`     | `light`      | `light` or `dark`.                                                                                                                                                                                                   |
+| `shape`      | `rectangle`  | `rectangle` or `ellipse`.                                                                                                                                                                                            |
+| `width`      | `840`        | Canvas width in px, `400–1200`.                                                                                                                                                                                      |
+| `height`     | `420`        | Canvas height in px, `200–800`.                                                                                                                                                                                      |
+| `font`       | `condensed`  | `condensed` (Roboto Condensed), `sans` (Inter), or `mono` (JetBrains Mono).                                                                                                                                          |
+| `topics`     | `true`       | Include repository topics alongside languages (`true`/`false`).                                                                                                                                                      |
+| `forks`      | `false`      | Include forked repositories (`true`/`false`).                                                                                                                                                                        |
+| `seed`       | `42`         | PRNG seed for deterministic layouts; `0–4294967295`.                                                                                                                                                                 |
 
 Invalid parameters and upstream failures return a styled fallback SVG (`image/svg+xml`) with `Cache-Control: no-store, max-age=60` instead of JSON or a broken image. The fallback contains a human-readable message and title:
 
@@ -172,6 +173,7 @@ Skill boxes contain:
 
 - An `X` remove button, a skill-name dropdown, and a level dropdown (`1–10`).
 - An **Icon** checkbox plus icon variant selector and a **Text** checkbox plus wordmark selector, populated from Devicon `v2.18.0`. Selectors default to **Default**, start disabled/grayed, and enable only when their checkbox is checked. Skills without a wordmark only offer **Default** for Text.
+- A color picker next to the **Text** checkbox (14px square, matching the checkbox), enabled when Default text is rendered. Choosing a color marks it as customized; custom colors are serialized as `textColors` and ignored when a wordmark variant is selected.
 
 The skill dropdown covers the full Devicon catalog plus `CI/CD`, `Machine Learning`, and `REST`; custom names in a preview URL are added as options. Checked selections are serialized as `icons` / `texts` query parameters and preloaded when opening a preview URL.
 

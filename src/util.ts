@@ -21,3 +21,18 @@ export function escapeXml(value: string): string {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&apos;');
 }
+
+/** Normalize a 3- or 6-digit hex color (with optional `#`) to lowercase `#rrggbb`. */
+export function normalizeHexColor(value: string): string | null {
+  const match = /^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.exec(value.trim());
+  if (!match) return null;
+  const hex = match[1]!.toLowerCase();
+  const expanded =
+    hex.length === 3
+      ? hex
+          .split('')
+          .map((char) => char + char)
+          .join('')
+      : hex;
+  return `#${expanded}`;
+}
