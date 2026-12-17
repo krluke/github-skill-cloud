@@ -103,6 +103,8 @@ function toCloudConfig(query: ParsedQuery): CloudConfig {
   return {
     width: query.width,
     height: query.height,
+    offsetX: query.x,
+    offsetY: query.y,
     theme: query.theme,
     shape: query.shape,
     font: query.font,

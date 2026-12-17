@@ -8,6 +8,14 @@ export interface ErrorHints {
 }
 
 export function readErrorHints(raw: Record<string, string>): ErrorHints {
+  const size = /^\d+$/.test(raw.size ?? '') ? Number(raw.size) : null;
+  if (size !== null && Number.isFinite(size) && size >= 400 && size <= 1200) {
+    return {
+      width: size,
+      height: size / 2,
+      scheme: raw.scheme === 'dark' ? 'dark' : 'light',
+    };
+  }
   const width = /^\d+$/.test(raw.width ?? '') ? Number(raw.width) : 840;
   const height = /^\d+$/.test(raw.height ?? '') ? Number(raw.height) : 420;
   return {

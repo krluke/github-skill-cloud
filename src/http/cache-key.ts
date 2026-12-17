@@ -24,6 +24,8 @@ export function canonicalQuery(query: ParsedQuery): string {
     `shape=${query.shape}`,
     `width=${query.width}`,
     `height=${query.height}`,
+    `x=${query.x}`,
+    `y=${query.y}`,
     `font=${query.font}`,
     `topics=${query.topics}`,
     `forks=${query.forks}`,

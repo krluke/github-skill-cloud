@@ -40,6 +40,10 @@ export interface CloudSkill {
 export interface CloudConfig {
   width: number;
   height: number;
+  /** Horizontal cloud offset from center as a percentage of canvas width (-50..50). */
+  offsetX?: number;
+  /** Vertical cloud offset from center as a percentage of canvas height (-50..50). */
+  offsetY?: number;
   theme: ThemeName;
   shape: Shape;
   font: FontKey | 'mixed';
@@ -208,6 +212,17 @@ export function renderScheme(options: RenderSchemeOptions): SchemeRenderResult {
     seed,
     fillGaps: config.fillGaps,
   });
+
+  const offsetX = config.offsetX ?? 0;
+  const offsetY = config.offsetY ?? 0;
+  if (offsetX !== 0 || offsetY !== 0) {
+    const dx = (config.width * offsetX) / 100;
+    const dy = (config.height * offsetY) / 100;
+    for (const placement of packed.placements) {
+      placement.cx = round(placement.cx + dx, 2);
+      placement.cy = round(placement.cy + dy, 2);
+    }
+  }
 
   const palette = THEMES[config.theme][scheme];
   const svg = renderSvg(packed.placements, {

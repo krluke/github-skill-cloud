@@ -15,9 +15,15 @@ export type QueryShape = (typeof QUERY_SHAPES)[number];
 export const QUERY_FONTS = ['condensed', 'sans', 'mono'] as const;
 export type QueryFont = (typeof QUERY_FONTS)[number];
 
+/** The combined `size` parameter keeps canvas width and height at this fixed ratio. */
+export const CANVAS_ASPECT_RATIO = 2;
+
 export const API_LIMITS = {
   width: { min: 400, max: 1200, default: 840 },
   height: { min: 200, max: 800, default: 420 },
+  size: { min: 400, max: 1200, default: 840 },
+  x: { min: -50, max: 50, default: 0 },
+  y: { min: -50, max: 50, default: 0 },
   seed: { min: 0, max: 0xffffffff, default: 42 },
 } as const;
 
@@ -38,6 +44,10 @@ export interface ParsedQuery {
   shape: QueryShape;
   width: number;
   height: number;
+  /** Horizontal cloud offset from center as a percentage of canvas width (-50..50). */
+  x: number;
+  /** Vertical cloud offset from center as a percentage of canvas height (-50..50). */
+  y: number;
   font: QueryFont;
   /** Selected icon variant per lowercase skill name (present when Icon is checked). */
   icons?: Record<string, string>;
@@ -62,15 +72,21 @@ export class QueryError extends Error {
 
 const USERNAME_PATTERN = /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i;
 
+function preprocessNumber(value: unknown) {
+  if (value === undefined || value === '') return undefined;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (/^-?\d+(?:\.\d+)?$/.test(trimmed)) return Number(trimmed);
+  }
+  return value;
+}
+
 function numberParam(min: number, max: number, fallback: number) {
-  return z.preprocess((value) => {
-    if (value === undefined || value === '') return undefined;
-    if (typeof value === 'string') {
-      const trimmed = value.trim();
-      if (/^-?\d+(?:\.\d+)?$/.test(trimmed)) return Number(trimmed);
-    }
-    return value;
-  }, z.number().int().min(min).max(max).default(fallback));
+  return z.preprocess(preprocessNumber, z.number().int().min(min).max(max).default(fallback));
+}
+
+function optionalNumberParam(min: number, max: number) {
+  return z.preprocess(preprocessNumber, z.number().int().min(min).max(max).optional());
 }
 
 function booleanParam(fallback: boolean) {
@@ -98,6 +114,9 @@ const rawQuerySchema = z.object({
   shape: z.enum(QUERY_SHAPES).default('rectangle'),
   width: numberParam(API_LIMITS.width.min, API_LIMITS.width.max, API_LIMITS.width.default),
   height: numberParam(API_LIMITS.height.min, API_LIMITS.height.max, API_LIMITS.height.default),
+  size: optionalNumberParam(API_LIMITS.size.min, API_LIMITS.size.max),
+  x: numberParam(API_LIMITS.x.min, API_LIMITS.x.max, API_LIMITS.x.default),
+  y: numberParam(API_LIMITS.y.min, API_LIMITS.y.max, API_LIMITS.y.default),
   font: z.enum(QUERY_FONTS).default('condensed'),
   topics: booleanParam(true),
   forks: booleanParam(false),
@@ -334,6 +353,9 @@ export function parseQuery(raw: Record<string, unknown>): ParsedQuery {
   }
   if (issues.length > 0) throw new QueryError(issues);
 
+  const width = query.size ?? query.width;
+  const height = query.size !== undefined ? query.size / CANVAS_ASPECT_RATIO : query.height;
+
   return {
     mode: query.mode,
     username,
@@ -344,8 +366,10 @@ export function parseQuery(raw: Record<string, unknown>): ParsedQuery {
     theme: query.theme,
     scheme: query.scheme,
     shape: query.shape,
-    width: query.width,
-    height: query.height,
+    width,
+    height,
+    x: query.x,
+    y: query.y,
     font: query.font,
     topics: query.topics,
     forks: query.forks,

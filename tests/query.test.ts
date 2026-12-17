@@ -20,6 +20,8 @@ describe('API query parsing', () => {
       shape: 'rectangle',
       width: 840,
       height: 420,
+      x: 0,
+      y: 0,
       font: 'condensed',
       topics: true,
       forks: false,
@@ -81,6 +83,38 @@ describe('API query parsing', () => {
     expect(query.scheme).toBe('dark');
     expect(query.shape).toBe('ellipse');
     expect(query.font).toBe('mono');
+  });
+
+  it('maps size to a fixed 2:1 canvas and parses x/y offsets', () => {
+    const query = parseQuery({
+      mode: 'manual',
+      skills: 'React:9',
+      size: '800',
+      x: '10',
+      y: '-20',
+    });
+    expect(query.width).toBe(800);
+    expect(query.height).toBe(400);
+    expect(query.x).toBe(10);
+    expect(query.y).toBe(-20);
+
+    // size takes precedence over legacy width/height when both are supplied.
+    const overridden = parseQuery({
+      mode: 'manual',
+      skills: 'React:9',
+      width: '600',
+      height: '300',
+      size: '1000',
+    });
+    expect(overridden.width).toBe(1000);
+    expect(overridden.height).toBe(500);
+
+    expect(() => parseQuery({ mode: 'manual', skills: 'A:1', size: '399' })).toThrow(/size/);
+    expect(() => parseQuery({ mode: 'manual', skills: 'A:1', size: '1201' })).toThrow(/size/);
+    expect(() => parseQuery({ mode: 'manual', skills: 'A:1', x: '51' })).toThrow(/x/);
+    expect(() => parseQuery({ mode: 'manual', skills: 'A:1', x: '-51' })).toThrow(/x/);
+    expect(() => parseQuery({ mode: 'manual', skills: 'A:1', y: '51' })).toThrow(/y/);
+    expect(() => parseQuery({ mode: 'manual', skills: 'A:1', y: '-51' })).toThrow(/y/);
   });
 
   it('normalizes usernames to lowercase and validates them', () => {

@@ -87,15 +87,15 @@ The server fetches Devicon SVGs from the pinned jsDelivr CDN. Check outbound net
 
 `/api` deliberately returns a styled SVG error image (not JSON) so a README never shows a broken image. The SVG `<title>`, description, and visible message explain the problem. `/api/skills` returns JSON errors with the same status codes.
 
-| Status | Typical message                                   | Fix                                                                                                                                              |
-| ------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `400`  | `invalid query parameters`                        | Check `mode`, required `username`/`skills`, bounds (`width` 400–1200, `height` 200–800, `seed` 0–4294967295), and `icons`/`texts` variant names. |
-| `404`  | `GitHub user not found`                           | Check username.                                                                                                                                  |
-| `422`  | `No skills found`                                 | Enable topics/forks or use manual mode.                                                                                                          |
-| `429`  | `Too many requests`                               | Client rate limit exceeded. Wait for the `Retry-After` interval, or raise/disable the limits for your own deployment.                            |
-| `500`  | `Render failed` / `does not cover`                | Skill names must use characters covered by the bundled Latin fonts; rename unsupported characters (for example CJK text) or use Latin labels.    |
-| `502`  | `GitHub request failed`                           | GitHub was unreachable or returned an upstream error; try again shortly.                                                                         |
-| `503`  | `GitHub is not configured` / `rate limit reached` | See token/rate-limit sections above.                                                                                                             |
+| Status | Typical message                                   | Fix                                                                                                                                                                     |
+| ------ | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | `invalid query parameters`                        | Check `mode`, required `username`/`skills`, bounds (`size`/`width` 400–1200, `height` 200–800, `x`/`y` -50–50, `seed` 0–4294967295), and `icons`/`texts` variant names. |
+| `404`  | `GitHub user not found`                           | Check username.                                                                                                                                                         |
+| `422`  | `No skills found`                                 | Enable topics/forks or use manual mode.                                                                                                                                 |
+| `429`  | `Too many requests`                               | Client rate limit exceeded. Wait for the `Retry-After` interval, or raise/disable the limits for your own deployment.                                                   |
+| `500`  | `Render failed` / `does not cover`                | Skill names must use characters covered by the bundled Latin fonts; rename unsupported characters (for example CJK text) or use Latin labels.                           |
+| `502`  | `GitHub request failed`                           | GitHub was unreachable or returned an upstream error; try again shortly.                                                                                                |
+| `503`  | `GitHub is not configured` / `rate limit reached` | See token/rate-limit sections above.                                                                                                                                    |
 
 Unknown `/api/...` paths return a `404` SVG error; other paths return plain text `Not found`.
 
