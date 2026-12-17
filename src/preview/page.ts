@@ -82,7 +82,7 @@ export function renderPreviewHtml(requestUrl: string): string {
 <main>
   <section class="card">
     <h1>Skill cloud preview</h1>
-    <p style="font-size:13px;color:#57606a;margin:8px 0 14px">Choose parameters, then copy the snippet into your profile README. Manual mode works without a server token; loading a GitHub username requires GITHUB_TOKENS on the server.</p>
+    <p style="font-size:13px;color:#57606a;margin:8px 0 14px">Choose parameters, then copy the snippet into your profile README.</p>
     <div class="fields">
       <label>Mode
         <select id="mode">
