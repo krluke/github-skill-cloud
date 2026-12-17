@@ -1,9 +1,5 @@
 import { DEVICON_ALT_ALIASES, DEVICON_CATALOG } from './devicon-data.js';
-import {
-  computeSvgContentBounds,
-  parseViewBox,
-  type SvgBounds,
-} from './svg-bounds.js';
+import { computeSvgContentBounds, parseViewBox, type SvgBounds } from './svg-bounds.js';
 
 export const DEVICON_VERSION = 'v2.18.0';
 export const DEVICON_ICON_BASE_URL = `https://cdn.jsdelivr.net/gh/devicons/devicon@${DEVICON_VERSION}/icons`;
@@ -172,7 +168,10 @@ function formatSlugLabel(slug: string): string {
 }
 
 function normalizeLookupKey(value: string): string {
-  return value.trim().toLowerCase().replace(/[^a-z0-9+#]/g, '');
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9+#]/g, '');
 }
 
 /** All Devicon skills keyed by their selectable display name. */
@@ -207,13 +206,11 @@ for (const [alias, slug] of Object.entries(DEVICON_ALT_ALIASES)) {
 /** Skills kept from the earlier preview list that have no Devicon asset. */
 export const EXTRA_SKILL_NAMES = ['CI/CD', 'Machine Learning', 'REST'] as const;
 
-export const DEVICON_SKILL_NAMES = Object.keys(DEVICON_SKILLS).sort((a, b) =>
-  a.localeCompare(b),
-);
+export const DEVICON_SKILL_NAMES = Object.keys(DEVICON_SKILLS).sort((a, b) => a.localeCompare(b));
 
 /** Skill names available in the preview dropdown: the full Devicon catalog plus extras. */
-export const PREVIEW_SKILL_NAMES = [...DEVICON_SKILL_NAMES, ...EXTRA_SKILL_NAMES].sort(
-  (a, b) => a.localeCompare(b),
+export const PREVIEW_SKILL_NAMES = [...DEVICON_SKILL_NAMES, ...EXTRA_SKILL_NAMES].sort((a, b) =>
+  a.localeCompare(b),
 );
 
 export function getDeviconAssets(skillName: string): DeviconSkillAsset | null {
@@ -393,10 +390,12 @@ export function parseDeviconSvg(
   };
 }
 
-export function createFetchDeviconAssetProvider(options: {
-  fetchImpl?: typeof fetch;
-  baseUrl?: string;
-} = {}): DeviconAssetProvider {
+export function createFetchDeviconAssetProvider(
+  options: {
+    fetchImpl?: typeof fetch;
+    baseUrl?: string;
+  } = {},
+): DeviconAssetProvider {
   const baseUrl = options.baseUrl ?? DEVICON_ICON_BASE_URL;
   const fetchFn: typeof fetch =
     options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));

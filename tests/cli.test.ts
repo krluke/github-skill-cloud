@@ -46,7 +46,9 @@ describe('skill-cloud CLI', () => {
     expect(preview).toContain('src="skill-cloud-dark.svg"');
     expect(preview).toContain('background: #0d1117');
 
-    expect(stderr).toContain('skill-cloud: 11 skills · coral-navy · rectangle · condensed · path · seed 42');
+    expect(stderr).toContain(
+      'skill-cloud: 11 skills · coral-navy · rectangle · condensed · path · seed 42',
+    );
     expect(stderr).toContain('placed 11 primary +');
     expect(stderr).not.toContain('warning');
     expect(stdout).toBe('');

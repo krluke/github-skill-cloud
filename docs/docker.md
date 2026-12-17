@@ -25,6 +25,7 @@ PORT=3000
 - Multiple tokens can be supplied as `ghp_token1,ghp_token2`; the server rotates through them on rate limits.
 - `.env` is ignored by git; never commit it.
 - `PORT` changes both the published Compose port and the container listening port (`${PORT:-3000}`). Default is `3000`.
+- Optional rate limits: `RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_SECONDS`, `AUTO_RATE_LIMIT_MAX`, and `AUTO_RATE_LIMIT_WINDOW_SECONDS` (defaults: 120/minute general, 30/minute GitHub lookups). Pass them in the container environment if you want to override the defaults.
 - `.env` is read by Docker Compose for variable substitution; the container receives `GITHUB_TOKENS` and `PORT` as environment variables.
 
 If you only want to test manual mode, leaving `GITHUB_TOKENS=` empty is fine; username loading in the preview will show a `503` explanatory error.
@@ -105,6 +106,7 @@ If you changed `.env` (for example, rotated a token), `docker compose up -d --fo
 ## Notes and limits
 
 - **Cache resets on restart:** the Node image uses an in-memory LRU cache (500 entries, 4-hour TTL), so each container instance has its own cache. If you run multiple replicas behind a load balancer, each warms independently; Workers or Workers KV is better for globally shared cache.
+- **Rate limits are per process:** the Docker/Node rate limiter is an in-memory fixed-window map per client IP. It resets on restart and is not shared across replicas; put a reverse proxy or Cloudflare rate-limiting rule in front if you need global enforcement.
 - **Tokens stay out of the image:** tokens are supplied via environment at runtime, never baked into the Dockerfile or image layers.
 - **Do not publish `.env`:** `.dockerignore` and `.gitignore` exclude local secrets. Copy deployments should provision env vars through your orchestrator or host secrets.
 - **Troubleshooting:** see [Troubleshooting](troubleshooting.md) for port conflicts, token errors, and build failures.

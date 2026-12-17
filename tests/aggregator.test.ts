@@ -61,10 +61,9 @@ describe('aggregator scoring', () => {
   });
 
   it('maps a single signal to the top level', () => {
-    const skills = aggregateRepos(
-      [{ languages: [{ name: 'Python', size: 12_345 }], topics: [] }],
-      { includeTopics: false },
-    );
+    const skills = aggregateRepos([{ languages: [{ name: 'Python', size: 12_345 }], topics: [] }], {
+      includeTopics: false,
+    });
     expect(skills).toEqual([{ name: 'Python', level: 10, category: 'language' }]);
   });
 

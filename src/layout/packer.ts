@@ -120,7 +120,15 @@ const GRID_CELL = 48;
 
 type Mask =
   | { kind: 'rect'; width: number; height: number; padding: number }
-  | { kind: 'ellipse'; width: number; height: number; cx: number; cy: number; rx: number; ry: number };
+  | {
+      kind: 'ellipse';
+      width: number;
+      height: number;
+      cx: number;
+      cy: number;
+      rx: number;
+      ry: number;
+    };
 
 interface Box {
   cx: number;
@@ -161,9 +169,7 @@ function maskArea(mask: Mask): number {
 function inMask(mask: Mask, cx: number, cy: number, hw: number, hh: number): boolean {
   if (mask.kind === 'rect') {
     const p = mask.padding;
-    return (
-      cx - hw >= p && cx + hw <= mask.width - p && cy - hh >= p && cy + hh <= mask.height - p
-    );
+    return cx - hw >= p && cx + hw <= mask.width - p && cy - hh >= p && cy + hh <= mask.height - p;
   }
   for (const sx of [-1, 1]) {
     for (const sy of [-1, 1]) {
@@ -259,7 +265,10 @@ function findSpot(
     ) {
       return { cx, cy };
     }
-    const dTheta = Math.min(SPIRAL_MAX_ANGLE_STEP, SPIRAL_SPACING / Math.max(radius, SPIRAL_SPACING));
+    const dTheta = Math.min(
+      SPIRAL_MAX_ANGLE_STEP,
+      SPIRAL_SPACING / Math.max(radius, SPIRAL_SPACING),
+    );
     theta += dTheta;
     radius += (SPIRAL_PITCH * dTheta) / (2 * Math.PI);
   }

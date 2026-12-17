@@ -1,7 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { ConfigError, loadConfigFile, parseOverride, type ConfigOverride } from './config/schema.js';
+import {
+  ConfigError,
+  loadConfigFile,
+  parseOverride,
+  type ConfigOverride,
+} from './config/schema.js';
 import { DEFAULT_SEED, generateCloud, type CloudResult } from './index.js';
 
 const HELP = `Usage: skill-cloud [options]
@@ -95,7 +100,9 @@ function parseSeed(value: string | undefined): number {
   if (value === undefined) return DEFAULT_SEED;
   const seed = Number(value);
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) {
-    throw new ConfigError(`--seed must be an integer between 0 and 4294967295 (received "${value}")`);
+    throw new ConfigError(
+      `--seed must be an integer between 0 and 4294967295 (received "${value}")`,
+    );
   }
   return seed;
 }

@@ -1,9 +1,6 @@
 import type { FontKey, FontProvider, GlyphInfo } from './adapters/font.js';
 import { THEMES, type ThemeName } from './config/themes.js';
-import {
-  resolveDeviconAssetRequest,
-  type DeviconAssetMap,
-} from './devicon.js';
+import { resolveDeviconAssetRequest, type DeviconAssetMap } from './devicon.js';
 import {
   packSkills,
   type ArtworkItem,
@@ -109,15 +106,11 @@ function buildSkillVisual(
 ): { glyph: GlyphInfo; artwork?: WordArtwork } {
   const textGlyph = fonts.glyphFor(font, skill.name);
   const iconRequest =
-    skill.icon !== undefined
-      ? resolveDeviconAssetRequest(skill.name, 'icons', skill.icon)
-      : null;
+    skill.icon !== undefined ? resolveDeviconAssetRequest(skill.name, 'icons', skill.icon) : null;
   const textRequest =
-    skill.text !== undefined
-      ? resolveDeviconAssetRequest(skill.name, 'texts', skill.text)
-      : null;
-  const iconAsset = iconRequest ? assets?.get(iconRequest.key) ?? null : null;
-  const wordmarkAsset = textRequest ? assets?.get(textRequest.key) ?? null : null;
+    skill.text !== undefined ? resolveDeviconAssetRequest(skill.name, 'texts', skill.text) : null;
+  const iconAsset = iconRequest ? (assets?.get(iconRequest.key) ?? null) : null;
+  const wordmarkAsset = textRequest ? (assets?.get(textRequest.key) ?? null) : null;
 
   if (!iconAsset && !wordmarkAsset) return { glyph: textGlyph };
 
@@ -171,9 +164,7 @@ function buildSkillVisual(
   wordItem.y = round((totalHeight - wordItem.height) / 2, 2);
   const totalWidth = round(wordItem.x + wordItem.width, 2);
   const baseline =
-    wordItem.kind === 'text'
-      ? round(wordItem.y + wordItem.glyph.baseline, 2)
-      : totalHeight;
+    wordItem.kind === 'text' ? round(wordItem.y + wordItem.glyph.baseline, 2) : totalHeight;
   const glyph: GlyphInfo = {
     width: totalWidth,
     height: totalHeight,

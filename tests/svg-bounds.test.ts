@@ -28,9 +28,7 @@ describe('SVG content bounds', () => {
   });
 
   it('supports arcs, relative commands, and closing segments', () => {
-    const circle = computeSvgContentBounds(
-      '<path d="M10 50a40 40 0 1 0 80 0 40 40 0 1 0-80 0z"/>',
-    );
+    const circle = computeSvgContentBounds('<path d="M10 50a40 40 0 1 0 80 0 40 40 0 1 0-80 0z"/>');
     expect(circle).not.toBeNull();
     expect(circle!.x).toBeCloseTo(10, 0);
     expect(circle!.y).toBeCloseTo(10, 0);

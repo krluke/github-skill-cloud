@@ -16,7 +16,12 @@ import {
   type CloudStats,
 } from './core.js';
 
-export { ConfigError, loadConfigFile, parseConfigText, parseSkillsDocument } from './config/schema.js';
+export {
+  ConfigError,
+  loadConfigFile,
+  parseConfigText,
+  parseSkillsDocument,
+} from './config/schema.js';
 export type {
   ConfigOverride,
   ResolvedConfig,
@@ -29,11 +34,7 @@ export { packSkills } from './layout/packer.js';
 export type { PackResult, Placement, Shape, UnplacedWord, WordInput } from './layout/packer.js';
 export { fontSizeForLevel, fillerFontSize } from './layout/scaler.js';
 export type { OutputMode } from './render/svg-builder.js';
-export {
-  DEFAULT_SEED,
-  renderScheme,
-  resolveFontForSkill,
-} from './core.js';
+export { DEFAULT_SEED, renderScheme, resolveFontForSkill } from './core.js';
 export type { CloudConfig, CloudSkill, CloudStats, Scheme, SchemeRenderResult } from './core.js';
 
 export interface GenerateOptions {

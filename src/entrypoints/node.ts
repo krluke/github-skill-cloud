@@ -18,6 +18,6 @@ const app = createApp({
   runtime: 'docker',
 });
 
-serve({ fetch: app.fetch, port, hostname }, (info) => {
+serve({ fetch: (request) => app.fetch(request, process.env), port, hostname }, (info) => {
   console.log(`github-skill-cloud listening on http://${hostname}:${info.port}`);
 });

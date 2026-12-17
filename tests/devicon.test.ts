@@ -31,7 +31,9 @@ describe('Devicon skill assets', () => {
     for (const skill of ['Bash', 'Firebase', 'jQuery', 'Kotlin', 'Playwright', 'VS Code']) {
       expect(DEVICON_SKILL_NAMES).toContain(skill);
     }
-    expect(DEVICON_SKILL_NAMES).toEqual([...DEVICON_SKILL_NAMES].sort((a, b) => a.localeCompare(b)));
+    expect(DEVICON_SKILL_NAMES).toEqual(
+      [...DEVICON_SKILL_NAMES].sort((a, b) => a.localeCompare(b)),
+    );
     // Non-Devicon legacy names remain selectable.
     for (const extra of ['CI/CD', 'Machine Learning', 'REST']) {
       expect(PREVIEW_SKILL_NAMES).toContain(extra);
@@ -179,8 +181,8 @@ describe('Devicon SVG parsing', () => {
 
   it('fetches and caches Devicon assets from the configured base URL', async () => {
     const svg = '<svg viewBox="0 0 128 128"><circle cx="64" cy="64" r="10"/></svg>';
-    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
-      new Response(svg, { status: 200 }),
+    const fetchImpl = vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(svg, { status: 200 }),
     );
     const provider = createFetchDeviconAssetProvider({
       fetchImpl: fetchImpl as unknown as typeof fetch,

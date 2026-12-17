@@ -92,16 +92,8 @@ const rawQuerySchema = z.object({
   theme: z.enum(THEME_NAMES).default('coral-navy'),
   scheme: z.enum(QUERY_SCHEMES).default('light'),
   shape: z.enum(QUERY_SHAPES).default('rectangle'),
-  width: numberParam(
-    API_LIMITS.width.min,
-    API_LIMITS.width.max,
-    API_LIMITS.width.default,
-  ),
-  height: numberParam(
-    API_LIMITS.height.min,
-    API_LIMITS.height.max,
-    API_LIMITS.height.default,
-  ),
+  width: numberParam(API_LIMITS.width.min, API_LIMITS.width.max, API_LIMITS.width.default),
+  height: numberParam(API_LIMITS.height.min, API_LIMITS.height.max, API_LIMITS.height.default),
   font: z.enum(QUERY_FONTS).default('condensed'),
   topics: booleanParam(true),
   forks: booleanParam(false),
@@ -131,7 +123,9 @@ export function parseSkillsParam(text: string): QuerySkill[] {
   entries.forEach((entry, index) => {
     const separator = entry.lastIndexOf(':');
     if (separator <= 0 || separator === entry.length - 1) {
-      issues.push(`skills[${index}] "${entry}" must use the Name:Level format (e.g. TypeScript:10)`);
+      issues.push(
+        `skills[${index}] "${entry}" must use the Name:Level format (e.g. TypeScript:10)`,
+      );
       return;
     }
     const name = entry.slice(0, separator).trim();
@@ -165,10 +159,7 @@ export function parseSkillsParam(text: string): QuerySkill[] {
   return skills;
 }
 
-function parseAssetSelections(
-  text: string,
-  param: 'icons' | 'texts',
-): Record<string, string> {
+function parseAssetSelections(text: string, param: 'icons' | 'texts'): Record<string, string> {
   const issues: string[] = [];
   const entries = text
     .split(',')
@@ -185,7 +176,10 @@ function parseAssetSelections(
       return;
     }
     const name = entry.slice(0, separator).trim();
-    const variant = entry.slice(separator + 1).trim().toLowerCase();
+    const variant = entry
+      .slice(separator + 1)
+      .trim()
+      .toLowerCase();
     if (name.length === 0 || name.length > MAX_SKILL_NAME) {
       issues.push(`${param}[${index}] name must be 1-${MAX_SKILL_NAME} characters`);
       return;
@@ -213,7 +207,9 @@ function parseAssetSelections(
     selections[key] = variant;
   });
   if (entries.length > MAX_QUERY_SKILLS) {
-    issues.push(`${param} supports at most ${MAX_QUERY_SKILLS} entries (received ${entries.length})`);
+    issues.push(
+      `${param} supports at most ${MAX_QUERY_SKILLS} entries (received ${entries.length})`,
+    );
   }
   if (issues.length > 0) throw new QueryError(issues);
   return selections;

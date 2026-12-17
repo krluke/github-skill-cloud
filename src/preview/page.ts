@@ -1,10 +1,6 @@
 import { DEVICON_ICON_BASE_URL, deviconClientData } from '../devicon.js';
 import { escapeXml } from '../util.js';
-import {
-  previewAssetSelections,
-  previewSkillRowHtml,
-  previewSkillRows,
-} from './rows.js';
+import { previewAssetSelections, previewSkillRowHtml, previewSkillRows } from './rows.js';
 
 function jsonForScript(value: unknown): string {
   return JSON.stringify(value)
@@ -36,10 +32,7 @@ export function renderPreviewHtml(requestUrl: string): string {
   const forks = get('forks', 'false') === 'true';
 
   const themeOptions = ['coral-navy', 'warm-earth', 'github-modern', 'ocean-teal', 'monochrome']
-    .map(
-      (name) =>
-        `<option value="${name}"${name === theme ? ' selected' : ''}>${name}</option>`,
-    )
+    .map((name) => `<option value="${name}"${name === theme ? ' selected' : ''}>${name}</option>`)
     .join('');
 
   return `<!doctype html>

@@ -175,7 +175,7 @@ Keep `wrangler tail` running in one terminal and load the preview or issue curl 
 
 ### Automatic deployment from GitHub
 
-The repository includes `.github/workflows/deploy-worker.yml`. Every push to `main` runs the tests, typecheck, build, and then `wrangler deploy`. Pull requests run tests, typecheck, and build without deploying. You can also run the workflow manually from **Actions → Test and deploy Worker → Run workflow**.
+The repository includes `.github/workflows/deploy-worker.yml`. Every push to `main` runs lint, formatting check, typecheck, tests with coverage, build, and then `wrangler deploy`. Pull requests run the checks and build without deploying. You can also run the workflow manually from **Actions → Test and deploy Worker → Run workflow**.
 
 One-time setup in the GitHub repository:
 
@@ -188,6 +188,17 @@ One-time setup in the GitHub repository:
 
 The Worker secret `GITHUB_TOKENS` is stored in Cloudflare, not in GitHub. Normal code deployments keep it intact; update it separately with `npx wrangler secret put GITHUB_TOKENS` only when rotating the token. If you add the workflow before configuring the two GitHub secrets, the first deploy step fails; add the secrets and re-run the workflow from the Actions tab.
 
+### Protect the Worker from abuse
+
+The Worker has built-in per-IP rate limiting (120 requests/minute generally, 30 GitHub lookups/minute for `auto`/`hybrid` and `/api/skills`) and returns `429` with `Retry-After`. You can override the defaults with Worker vars/secrets `RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_SECONDS`, `AUTO_RATE_LIMIT_MAX`, and `AUTO_RATE_LIMIT_WINDOW_SECONDS` (for example, in `wrangler.toml` under `[vars]` or the Cloudflare dashboard).
+
+Because the Worker-side limiter uses the Cache API and is best-effort per edge location, add a Cloudflare rate-limiting rule for hard global protection and to limit CPU-heavy render requests:
+
+1. Open **Cloudflare Dashboard → your zone or account → Security → WAF → Rate limiting rules** (for a `workers.dev` hostname, use the **Account**-level **Security → WAF** tools or a Custom Domain).
+2. Create a rule matching the Worker route or hostname (for example, `http.request.uri.path matches "^/api"` and not `/api/preview` if you want to allow the preview page).
+3. Set a threshold such as **60 requests per minute per IP** and choose **Block** or **Managed Challenge** for excess requests. Requests that pass still hit the app-level limiter.
+4. Optionally add a **Cache Rule** for `/api` with an edge TTL of 4–12 hours to reduce origin CPU; the app already sends `Cache-Control` headers.
+
 ### Optional: custom domain
 
 1. Add the domain to Cloudflare.
@@ -197,7 +208,8 @@ The Worker secret `GITHUB_TOKENS` is stored in Cloudflare, not in GitHub. Normal
 
 ## Workers notes
 
-- **CPU limits:** Local `wrangler dev` does not enforce Cloudflare's production CPU limits. Test deployed with small and larger clouds. If `wrangler tail` shows CPU/time-limit errors (`1102` or similar), reduce skill count/size or enable Workers Paid for higher limits.
+- **CPU limits:** Local `wrangler dev` does not enforce Cloudflare's production CPU limits. Test deployed with small and larger clouds. The app bounds work to at most 50 skills per render and cached responses absorb repeat traffic; for abuse or high-traffic protection, configure a WAF rate-limiting rule. If `wrangler tail` shows CPU/time-limit errors (`1102` or similar), reduce skill count/size or enable Workers Paid for higher limits.
+- **Rate limiting:** App-level fixed-window limits return `429` with `Retry-After`. The Worker limiter uses `caches.default`, so counts are best-effort per edge location; use Cloudflare WAF rate limiting for global enforcement.
 - **Caching:** The Worker uses the Workers Cache API (`caches.default`) for query and GitHub-data caching, with a 4-hour TTL. `GET /api/preview` and error responses are intentionally `no-store`.
 - **Secrets:** `.dev.vars` is local only; `wrangler secret put` is production only. Never commit either value.
 - **Before deploying code changes:** run `npm run build` (or use `npm run deploy:worker`, which builds first). Re-running `wrangler secret put` is only needed when the token changes.

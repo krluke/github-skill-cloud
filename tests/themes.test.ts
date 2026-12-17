@@ -35,7 +35,10 @@ describe('theme palettes', () => {
     for (const name of THEME_NAMES) {
       const palette = THEMES[name].light;
       // Slot 0 is reserved for top-tier skills, which are always large bold text.
-      expect(contrastRatio(palette[0], THEME_BACKGROUNDS.light), `${name} light[0]`).toBeGreaterThanOrEqual(3);
+      expect(
+        contrastRatio(palette[0], THEME_BACKGROUNDS.light),
+        `${name} light[0]`,
+      ).toBeGreaterThanOrEqual(3);
       for (const index of [1, 2, 3] as const) {
         expect(
           contrastRatio(palette[index], THEME_BACKGROUNDS.light),
@@ -48,7 +51,10 @@ describe('theme palettes', () => {
   it('meets WCAG AA contrast on the dark background (#0d1117)', () => {
     for (const name of THEME_NAMES) {
       const palette = THEMES[name].dark;
-      expect(contrastRatio(palette[0], THEME_BACKGROUNDS.dark), `${name} dark[0]`).toBeGreaterThanOrEqual(3);
+      expect(
+        contrastRatio(palette[0], THEME_BACKGROUNDS.dark),
+        `${name} dark[0]`,
+      ).toBeGreaterThanOrEqual(3);
       for (const index of [1, 2, 3] as const) {
         expect(
           contrastRatio(palette[index], THEME_BACKGROUNDS.dark),

@@ -95,10 +95,7 @@ function parseTransform(raw: string | undefined): Matrix {
       if (args.length >= 3) {
         const cx = args[1]!;
         const cy = args[2]!;
-        transform = multiply(
-          multiply([1, 0, 0, 1, cx, cy], rotation),
-          [1, 0, 0, 1, -cx, -cy],
-        );
+        transform = multiply(multiply([1, 0, 0, 1, cx, cy], rotation), [1, 0, 0, 1, -cx, -cy]);
       } else {
         transform = rotation;
       }
@@ -274,12 +271,7 @@ function hasNumberAhead(scanner: PathScanner): boolean {
   skipSeparators(scanner);
   if (scanner.index >= scanner.source.length) return false;
   const code = scanner.source.charCodeAt(scanner.index);
-  return (
-    (code >= 48 && code <= 57) ||
-    code === 43 ||
-    code === 45 ||
-    code === 46
-  );
+  return (code >= 48 && code <= 57) || code === 43 || code === 45 || code === 46;
 }
 
 function readNumber(scanner: PathScanner): number | null {
@@ -303,7 +295,11 @@ function readFlag(scanner: PathScanner): boolean | null {
   return null;
 }
 
-function mergeBounds(target: BoundsAccumulator, source: BoundsAccumulator, expansion: number): void {
+function mergeBounds(
+  target: BoundsAccumulator,
+  source: BoundsAccumulator,
+  expansion: number,
+): void {
   if (source.minX === Infinity) return;
   target.minX = Math.min(target.minX, source.minX - expansion);
   target.minY = Math.min(target.minY, source.minY - expansion);
@@ -617,9 +613,7 @@ const SELF_CLOSING_TAGS = new Set([
  * Returns null when no supported visible geometry is present.
  */
 export function computeSvgContentBounds(body: string): SvgBounds | null {
-  let cleaned = body
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<script\b[\s\S]*?<\/script>/gi, '');
+  let cleaned = body.replace(/<!--[\s\S]*?-->/g, '').replace(/<script\b[\s\S]*?<\/script>/gi, '');
   // Remove definition/metadata containers (iteratively for simple nesting).
   for (let pass = 0; pass < 4; pass += 1) {
     const before = cleaned;
@@ -658,7 +652,8 @@ export function computeSvgContentBounds(body: string): SvgBounds | null {
       continue;
     }
     const attrs = parseAttributes(attrsRaw);
-    if (attrs.display === 'none' || attrs.visibility === 'hidden' || attrs.opacity === '0') continue;
+    if (attrs.display === 'none' || attrs.visibility === 'hidden' || attrs.opacity === '0')
+      continue;
     const parent = matrixStack[matrixStack.length - 1] ?? IDENTITY;
     const matrix = multiply(parent, parseTransform(attrs.transform));
     addShapeBounds(tag, attrs, matrix, acc);

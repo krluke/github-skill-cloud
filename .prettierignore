@@ -1,0 +1,8 @@
+node_modules/
+dist/
+coverage/
+.wrangler/
+package-lock.json
+src/devicon-data.ts
+tests/__snapshots__/
+assets/

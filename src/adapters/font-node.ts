@@ -30,9 +30,7 @@ export function createNodeFontProvider(options: { fontDir?: string } = {}): Font
     if (cached) return cached;
 
     const fileName = FONT_FILES[key];
-    const dirs = options.fontDir
-      ? [path.resolve(options.fontDir)]
-      : fontDirCandidates();
+    const dirs = options.fontDir ? [path.resolve(options.fontDir)] : fontDirCandidates();
     const found = dirs.map((dir) => path.join(dir, fileName)).find((file) => fs.existsSync(file));
     if (!found) {
       throw new Error(

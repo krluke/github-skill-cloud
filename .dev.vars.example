@@ -4,3 +4,9 @@
 # repositories (read-only) with no additional permissions.
 # See docs/github-tokens.md for details.
 GITHUB_TOKENS=
+
+# Optional per-client rate limits (positive integers; defaults shown).
+# RATE_LIMIT_MAX=120
+# RATE_LIMIT_WINDOW_SECONDS=60
+# AUTO_RATE_LIMIT_MAX=30
+# AUTO_RATE_LIMIT_WINDOW_SECONDS=60

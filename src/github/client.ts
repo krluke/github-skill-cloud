@@ -147,7 +147,10 @@ export function parseTokens(value: string | null | undefined): string[] {
   return tokens;
 }
 
-function parseResetAtMs(resetAt: string | null | undefined, headerReset?: string | null): number | null {
+function parseResetAtMs(
+  resetAt: string | null | undefined,
+  headerReset?: string | null,
+): number | null {
   if (resetAt) {
     const parsed = Date.parse(resetAt);
     if (Number.isFinite(parsed)) return parsed;
@@ -316,13 +319,11 @@ export function createGitHubClient(options: GitHubClientOptions = {}): GitHubCli
       if (errors.length > 0) {
         const notFound = errors.some(
           (error) =>
-            error.type === 'NOT_FOUND' ||
-            /could not resolve to a user/i.test(error.message ?? ''),
+            error.type === 'NOT_FOUND' || /could not resolve to a user/i.test(error.message ?? ''),
         );
         if (notFound) throw new GitHubNotFoundError(username);
         const rateLimited = errors.some(
-          (error) =>
-            error.type === 'RATE_LIMITED' || /rate limit/i.test(error.message ?? ''),
+          (error) => error.type === 'RATE_LIMITED' || /rate limit/i.test(error.message ?? ''),
         );
         if (rateLimited) {
           markRateLimited(state, headerResetMs);
@@ -359,8 +360,7 @@ export function createGitHubClient(options: GitHubClientOptions = {}): GitHubCli
     const resetTimes = known
       .map((state) => state.resetAtMs)
       .filter((value): value is number => value !== null);
-    const resetAt =
-      resetTimes.length > 0 ? new Date(Math.min(...resetTimes)).toISOString() : null;
+    const resetAt = resetTimes.length > 0 ? new Date(Math.min(...resetTimes)).toISOString() : null;
     return { remaining, limit, resetAt };
   };
 

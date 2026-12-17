@@ -4,12 +4,12 @@ Use this page to identify which part of the stack is failing: server configurati
 
 ## First: identify which server/runtime you are hitting
 
-| Where you run | Default URL | `/health` `runtime` | Where `GITHUB_TOKENS` comes from |
-| --- | --- | --- | --- |
-| `npm run dev` / `npm start` | `http://localhost:3000` | `docker` | shell environment (`export GITHUB_TOKENS=...`) |
-| `npm run dev:worker` / `wrangler dev` | `http://localhost:8787` | `workers` | local `.dev.vars` file |
-| Deployed Cloudflare Worker | `https://github-skill-cloud.<subdomain>.workers.dev` | `workers` | `wrangler secret put GITHUB_TOKENS` |
-| `docker compose up` | `http://localhost:3000` (or `PORT`) | `docker` | `.env` passed by Compose |
+| Where you run                         | Default URL                                          | `/health` `runtime` | Where `GITHUB_TOKENS` comes from               |
+| ------------------------------------- | ---------------------------------------------------- | ------------------- | ---------------------------------------------- |
+| `npm run dev` / `npm start`           | `http://localhost:3000`                              | `docker`            | shell environment (`export GITHUB_TOKENS=...`) |
+| `npm run dev:worker` / `wrangler dev` | `http://localhost:8787`                              | `workers`           | local `.dev.vars` file                         |
+| Deployed Cloudflare Worker            | `https://github-skill-cloud.<subdomain>.workers.dev` | `workers`           | `wrangler secret put GITHUB_TOKENS`            |
+| `docker compose up`                   | `http://localhost:3000` (or `PORT`)                  | `docker`            | `.env` passed by Compose                       |
 
 Check with:
 
@@ -88,16 +88,25 @@ The server fetches Devicon SVGs from the pinned jsDelivr CDN. Check outbound net
 
 `/api` deliberately returns a styled SVG error image (not JSON) so a README never shows a broken image. The SVG `<title>`, description, and visible message explain the problem. `/api/skills` returns JSON errors with the same status codes.
 
-| Status | Typical message | Fix |
-| --- | --- | --- |
-| `400` | `invalid query parameters` | Check `mode`, required `username`/`skills`, bounds (`width` 400–1200, `height` 200–800, `seed` 0–4294967295), and `icons`/`texts` variant names. |
-| `404` | `GitHub user not found` | Check username. |
-| `422` | `No skills found` | Enable topics/forks or use manual mode. |
-| `500` | `Render failed` / `does not cover` | Skill names must use characters covered by the bundled Latin fonts; rename unsupported characters (for example CJK text) or use Latin labels. |
-| `502` | `GitHub request failed` | GitHub was unreachable or returned an upstream error; try again shortly. |
-| `503` | `GitHub is not configured` / `rate limit reached` | See token/rate-limit sections above. |
+| Status | Typical message                                   | Fix                                                                                                                                              |
+| ------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `400`  | `invalid query parameters`                        | Check `mode`, required `username`/`skills`, bounds (`width` 400–1200, `height` 200–800, `seed` 0–4294967295), and `icons`/`texts` variant names. |
+| `404`  | `GitHub user not found`                           | Check username.                                                                                                                                  |
+| `422`  | `No skills found`                                 | Enable topics/forks or use manual mode.                                                                                                          |
+| `429`  | `Too many requests`                               | Client rate limit exceeded. Wait for the `Retry-After` interval, or raise/disable the limits for your own deployment.                            |
+| `500`  | `Render failed` / `does not cover`                | Skill names must use characters covered by the bundled Latin fonts; rename unsupported characters (for example CJK text) or use Latin labels.    |
+| `502`  | `GitHub request failed`                           | GitHub was unreachable or returned an upstream error; try again shortly.                                                                         |
+| `503`  | `GitHub is not configured` / `rate limit reached` | See token/rate-limit sections above.                                                                                                             |
 
 Unknown `/api/...` paths return a `404` SVG error; other paths return plain text `Not found`.
+
+### `429`: `Too many requests`
+
+The app limits requests per client IP (default: 120 requests/minute generally, 30 GitHub lookups/minute for `auto`/`hybrid` and `/api/skills`). The response includes `Retry-After`.
+
+- Wait and retry, or check whether a script is looping over unique URLs (identical images are cached).
+- For your own deployment, override `RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_SECONDS`, `AUTO_RATE_LIMIT_MAX`, and `AUTO_RATE_LIMIT_WINDOW_SECONDS`. Behind a reverse proxy, ensure the proxy forwards `X-Forwarded-For` or `CF-Connecting-IP` so clients do not all share one bucket.
+- Cloudflare deployments should also use a WAF rate-limiting rule for hard global enforcement; see the [Cloudflare Workers guide](cloudflare-workers.md#protect-the-worker-from-abuse).
 
 ## Cloudflare Workers
 
@@ -163,7 +172,10 @@ Compose publishes port `3000` on `0.0.0.0` by default. Check host firewall rules
 node -v                 # must be >= 22.19 (required by the pinned Wrangler CLI)
 npm install
 npm test
+npm run test:coverage
 npm run typecheck
+npm run lint
+npm run format:check
 npm run build
 ```
 

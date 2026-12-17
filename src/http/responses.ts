@@ -22,6 +22,7 @@ export function svgErrorResponse(
   status: number,
   hints: ErrorHints,
   title = 'Skill cloud unavailable',
+  extraHeaders: Record<string, string> = {},
 ): Response {
   const svg = renderErrorSvg({
     message,
@@ -35,6 +36,7 @@ export function svgErrorResponse(
     headers: {
       'Content-Type': SVG_CONTENT_TYPE,
       'Cache-Control': ERROR_CACHE_CONTROL,
+      ...extraHeaders,
     },
   });
 }
@@ -43,12 +45,14 @@ export function jsonErrorResponse(
   message: string,
   status: number,
   title = 'Request failed',
+  extraHeaders: Record<string, string> = {},
 ): Response {
   return new Response(JSON.stringify({ error: message, title }), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
+      ...extraHeaders,
     },
   });
 }

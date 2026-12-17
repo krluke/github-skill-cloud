@@ -52,9 +52,13 @@ describe('generateCloud', () => {
 
   it('emits accessible, self-describing SVG roots', () => {
     const { lightSvg } = generateCloud(doc, { override: { fill_gaps: false } });
-    expect(lightSvg).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 840 420" width="840" height="420" role="img" aria-labelledby="title desc">/);
+    expect(lightSvg).toMatch(
+      /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 840 420" width="840" height="420" role="img" aria-labelledby="title desc">/,
+    );
     expect(lightSvg).toContain('<title id="title">Skill cloud</title>');
-    expect(lightSvg).toContain('<desc id="desc">Word cloud of 11 skills: TypeScript (10), React (9),');
+    expect(lightSvg).toContain(
+      '<desc id="desc">Word cloud of 11 skills: TypeScript (10), React (9),',
+    );
     // The description lists each skill once, and each skill is placed once.
     expect(lightSvg.match(/TypeScript \(10\)/g)).toHaveLength(1);
     expect(lightSvg.endsWith('</svg>\n')).toBe(true);
@@ -152,7 +156,9 @@ describe('generateCloud', () => {
     const text = generateCloud(special, { override: { output_mode: 'text', fill_gaps: false } });
     expect(text.lightSvg).toContain('>R&amp;D</text>');
     expect(text.lightSvg).toContain('>C++</text>');
-    expect(text.lightSvg).toContain('<desc id="desc">Word cloud of 2 skills: R&amp;D (9), C++ (6)</desc>');
+    expect(text.lightSvg).toContain(
+      '<desc id="desc">Word cloud of 2 skills: R&amp;D (9), C++ (6)</desc>',
+    );
 
     const path = generateCloud(special, { override: { fill_gaps: false } });
     expect(path.lightSvg).toContain('R&amp;D (9)');
@@ -274,13 +280,15 @@ describe('generateCloud', () => {
 
     const high = render([{ name: 'React', level: 10, icon: 'original' }]);
     const low = render([{ name: 'React', level: 5, icon: 'original' }]);
-    const placements = [...high.matchAll(/<g transform="translate\([^)]+\) scale\(([\d.]+)\)">/g)].map(
-      (match) => Number(match[1]),
-    );
+    const placements = [
+      ...high.matchAll(/<g transform="translate\([^)]+\) scale\(([\d.]+)\)">/g),
+    ].map((match) => Number(match[1]));
     expect(placements).toEqual([0.756]);
-    expect([...low.matchAll(/<g transform="translate\([^)]+\) scale\(([\d.]+)\)">/g)].map(
-      (match) => Number(match[1]),
-    )).toEqual([0.3083]);
+    expect(
+      [...low.matchAll(/<g transform="translate\([^)]+\) scale\(([\d.]+)\)">/g)].map((match) =>
+        Number(match[1]),
+      ),
+    ).toEqual([0.3083]);
     // The padded 64x32 geometry fills the 2:1 artwork box (inner scale = 3.125).
     expect(high).toContain('scale(3.125 3.125)');
 

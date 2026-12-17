@@ -88,18 +88,18 @@ skills:
       }
     };
 
-    expectError(
-      'skills:\n  - name: TypeScript\n    level: 11\n',
-      'skills[0].level',
-      'less than or equal to 10',
-    );
-    expectError('skills:\n  - name: Go\n    level: 0\n', 'skills[0].level', 'greater than or equal to 1');
-    expectError('skills:\n  - name: Go\n    level: 7.5\n', 'skills[0].level', 'Expected integer');
-    expectError('skills:\n  - name: Go\n    level: "7"\n', 'skills[0].level', 'Expected number');
+    expectError('skills:\n  - name: TypeScript\n    level: 11\n', 'skills[0].level', '<=10');
+    expectError('skills:\n  - name: Go\n    level: 0\n', 'skills[0].level', '>=1');
+    expectError('skills:\n  - name: Go\n    level: 7.5\n', 'skills[0].level', 'expected int');
+    expectError('skills:\n  - name: Go\n    level: "7"\n', 'skills[0].level', 'expected number');
     expectError('skills:\n  - name: Go\n', 'skills[0].level', 'missing required value');
     expectError('skills:\n  - name: ""\n    level: 5\n', 'skills[0].name');
     expectError(`skills:\n  - name: ${'x'.repeat(49)}\n    level: 5\n`, 'skills[0].name');
-    expectError('skills:\n  - name: Go\n    level: 5\n    levle: 6\n', 'skills[0]', 'unknown key: levle');
+    expectError(
+      'skills:\n  - name: Go\n    level: 5\n    levle: 6\n',
+      'skills[0]',
+      'unknown key: levle',
+    );
   });
 
   it('rejects duplicate skill names (case-insensitive)', () => {
@@ -108,7 +108,9 @@ skills:
         'skills:\n  - name: TypeScript\n    level: 10\n  - name: typescript\n    level: 8\n',
         'skills.yml',
       ),
-    ).toThrow(/skills\[1\]\.name — duplicate skill name "typescript" \(already defined at skills\[0\]\)/);
+    ).toThrow(
+      /skills\[1\]\.name — duplicate skill name "typescript" \(already defined at skills\[0\]\)/,
+    );
   });
 
   it('rejects bad config structure', () => {
@@ -116,24 +118,36 @@ skills:
     expect(() => parseConfigText('config:\n  theme: coral-navy\n', 'skills.yml')).toThrow(
       /skills — missing required value/,
     );
-    expect(() => parseConfigText('skills:\n  - name: Go\n    level: 5\nconfig:\n  fill-gap: true\n', 'skills.yml')).toThrow(
-      /config — unknown key: fill-gap/,
-    );
-    expect(() => parseConfigText('skills:\n  - name: Go\n    level: 5\nskillz: []\n', 'skills.yml')).toThrow(
-      /\(root\) — unknown key: skillz/,
-    );
-    expect(() => parseConfigText('config:\n  theme: neon\nskills:\n  - name: Go\n    level: 5\n', 'skills.yml')).toThrow(
-      /config\.theme/,
-    );
-    expect(() => parseConfigText('config:\n  shape: star\nskills:\n  - name: Go\n    level: 5\n', 'skills.yml')).toThrow(
-      /config\.shape/,
-    );
-    expect(() => parseConfigText('config:\n  width: 50\nskills:\n  - name: Go\n    level: 5\n', 'skills.yml')).toThrow(
-      /config\.width/,
-    );
-    expect(() => parseConfigText('config:\n  width: 840.5\nskills:\n  - name: Go\n    level: 5\n', 'skills.yml')).toThrow(
-      /Expected integer/,
-    );
+    expect(() =>
+      parseConfigText(
+        'skills:\n  - name: Go\n    level: 5\nconfig:\n  fill-gap: true\n',
+        'skills.yml',
+      ),
+    ).toThrow(/config — unknown key: fill-gap/);
+    expect(() =>
+      parseConfigText('skills:\n  - name: Go\n    level: 5\nskillz: []\n', 'skills.yml'),
+    ).toThrow(/\(root\) — unknown key: skillz/);
+    expect(() =>
+      parseConfigText(
+        'config:\n  theme: neon\nskills:\n  - name: Go\n    level: 5\n',
+        'skills.yml',
+      ),
+    ).toThrow(/config\.theme/);
+    expect(() =>
+      parseConfigText(
+        'config:\n  shape: star\nskills:\n  - name: Go\n    level: 5\n',
+        'skills.yml',
+      ),
+    ).toThrow(/config\.shape/);
+    expect(() =>
+      parseConfigText('config:\n  width: 50\nskills:\n  - name: Go\n    level: 5\n', 'skills.yml'),
+    ).toThrow(/config\.width/);
+    expect(() =>
+      parseConfigText(
+        'config:\n  width: 840.5\nskills:\n  - name: Go\n    level: 5\n',
+        'skills.yml',
+      ),
+    ).toThrow(/expected int/);
   });
 
   it('reports YAML syntax errors with a line number and non-mapping files', () => {

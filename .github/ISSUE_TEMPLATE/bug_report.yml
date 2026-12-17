@@ -1,0 +1,43 @@
+name: Bug report
+description: Report something that is broken or behaves unexpectedly.
+labels: [bug]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Include the URL or query parameters, expected behavior, and actual behavior.
+    validations:
+      required: true
+  - type: dropdown
+    id: runtime
+    attributes:
+      label: Where did it happen?
+      options:
+        - Hosted Cloudflare Worker
+        - Local Node server
+        - Local Wrangler
+        - Docker
+        - Offline CLI
+        - Other / not sure
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Request `https://.../api?...`
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Commit or version
+      description: If you are running your own deployment, include the commit SHA or version.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or screenshots
+      description: Remove tokens, secrets, and personal information before posting.

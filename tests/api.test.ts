@@ -14,6 +14,7 @@ function makeApp(options: Partial<AppOptions> = {}) {
     fonts,
     runtime: 'docker',
     cache: createMemoryCache(),
+    rateLimit: false,
     ...options,
   });
 }
@@ -99,7 +100,9 @@ function fakeDeviconProvider() {
       )!,
     ],
   ]);
-  const get = vi.fn(async (slug: string, variant: string) => assets.get(`${slug}:${variant}`) ?? null);
+  const get = vi.fn(
+    async (slug: string, variant: string) => assets.get(`${slug}:${variant}`) ?? null,
+  );
   const provider: DeviconAssetProvider = { get };
   return { provider, get };
 }
@@ -122,7 +125,9 @@ describe('GET /api and /api/cloud', () => {
     expect(svg).toContain('<path id="w0"');
     expect(svg).toContain('<use href="#w0"');
     expect(svg).not.toContain('<text');
-    expect(svg).toContain('<desc id="desc">Word cloud of 3 skills: TypeScript (10), React (9), Docker (7)</desc>');
+    expect(svg).toContain(
+      '<desc id="desc">Word cloud of 3 skills: TypeScript (10), React (9), Docker (7)</desc>',
+    );
     expect(fillColors(svg)[0]).toBe('#E04F3E');
   });
 
@@ -181,9 +186,7 @@ describe('GET /api and /api/cloud', () => {
     const seeded = await makeApp().request(
       apiUrl({ mode: 'manual', skills: MANUAL_SKILLS, seed: '7' }),
     );
-    const defaultSeed = await makeApp().request(
-      apiUrl({ mode: 'manual', skills: MANUAL_SKILLS }),
-    );
+    const defaultSeed = await makeApp().request(apiUrl({ mode: 'manual', skills: MANUAL_SKILLS }));
     expect(await seeded.text()).not.toBe(await defaultSeed.text());
   });
 
@@ -336,23 +339,17 @@ describe('GET /api and /api/cloud', () => {
   it('reports invalid dimensions, skills, theme, and manual glyph coverage', async () => {
     const app = makeApp();
 
-    const badWidth = await app.request(
-      apiUrl({ mode: 'manual', skills: 'A:5', width: '200' }),
-    );
+    const badWidth = await app.request(apiUrl({ mode: 'manual', skills: 'A:5', width: '200' }));
     expect(badWidth.status).toBe(400);
     expect(await badWidth.text()).toContain('width');
 
-    const badSkills = await app.request(
-      apiUrl({ mode: 'manual', skills: 'React,Bad:x' }),
-    );
+    const badSkills = await app.request(apiUrl({ mode: 'manual', skills: 'React,Bad:x' }));
     expect(badSkills.status).toBe(400);
     const badSkillsText = await badSkills.text();
     expect(badSkillsText).toContain('Name:Level');
     expect(badSkillsText).toContain('must be an integer from 1 to 10');
 
-    const badTheme = await app.request(
-      apiUrl({ mode: 'manual', skills: 'A:5', theme: 'neon' }),
-    );
+    const badTheme = await app.request(apiUrl({ mode: 'manual', skills: 'A:5', theme: 'neon' }));
     expect(badTheme.status).toBe(400);
     expect(await badTheme.text()).toContain('theme');
 
@@ -386,9 +383,7 @@ describe('GitHub mode, caching, and health', () => {
     expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer tok-1');
     expect(JSON.parse(String(init?.body)).variables).toEqual({ login: 'alice' });
 
-    const dark = await app.request(
-      apiUrl({ mode: 'auto', username: 'alice', scheme: 'dark' }),
-    );
+    const dark = await app.request(apiUrl({ mode: 'auto', username: 'alice', scheme: 'dark' }));
     expect(dark.status).toBe(200);
     expect(dark.headers.get('x-cache')).toBe('MISS');
     const darkSvg = await dark.text();
@@ -444,9 +439,7 @@ describe('GitHub mode, caching, and health', () => {
       errors: [{ type: 'NOT_FOUND', message: 'Could not resolve to a User' }],
     });
     const appNotFound = makeApp({ tokens: ['t'], fetchImpl: notFound.fetchImpl });
-    const notFoundRes = await appNotFound.request(
-      apiUrl({ mode: 'auto', username: 'ghost' }),
-    );
+    const notFoundRes = await appNotFound.request(apiUrl({ mode: 'auto', username: 'ghost' }));
     expect(notFoundRes.status).toBe(404);
     expect(notFoundRes.headers.get('cache-control')).toBe(ERROR_CACHE_CONTROL);
     expect(notFoundRes.headers.get('content-type')).toBe('image/svg+xml; charset=utf-8');
@@ -593,9 +586,7 @@ describe('GET /api/skills', () => {
       error: expect.stringContaining('username is required'),
     });
 
-    const invalid = await makeApp().request(
-      'http://localhost/api/skills?username=bad_name',
-    );
+    const invalid = await makeApp().request('http://localhost/api/skills?username=bad_name');
     expect(invalid.status).toBe(400);
     expect(await invalid.json()).toMatchObject({
       title: 'Invalid request',
@@ -703,8 +694,12 @@ describe('preview and routing', () => {
     const templateHtml = html.slice(html.indexOf('<template id="skill-row-template"'));
     expect(templateHtml).toContain('<input class="icon-toggle" type="checkbox"> Icon');
     expect(templateHtml).toContain('<input class="text-toggle" type="checkbox"> Text');
-    expect(templateHtml).toContain('<select class="icon-select asset-select" aria-label="Icon image" disabled>');
-    expect(templateHtml).toContain('<select class="text-select asset-select" aria-label="Text image" disabled>');
+    expect(templateHtml).toContain(
+      '<select class="icon-select asset-select" aria-label="Icon image" disabled>',
+    );
+    expect(templateHtml).toContain(
+      '<select class="text-select asset-select" aria-label="Text image" disabled>',
+    );
     // Skill dropdowns cover the full Devicon catalog plus the legacy extra names.
     const templateSkillSelect = templateHtml.slice(
       templateHtml.indexOf('<select class="skill-name"'),
@@ -719,7 +714,9 @@ describe('preview and routing', () => {
     expect(html).toContain('>Random</button>');
     expect(html).toContain('getRandomValues');
     expect(html).toContain("closest('.remove-skill')");
-    expect(html).toContain('.remove-skill { padding: 2px 0; line-height: 1.4; background: transparent; border-color: transparent;');
+    expect(html).toContain(
+      '.remove-skill { padding: 2px 0; line-height: 1.4; background: transparent; border-color: transparent;',
+    );
     expect(html).toContain('.remove-skill:hover { background: #eaeef2;');
     expect(html).toContain('.asset-select:disabled { background: #f6f8fa; color: #8c959f;');
     expect(html).toContain('prefers-color-scheme: dark');
@@ -734,11 +731,15 @@ describe('preview and routing', () => {
     expect(html).toContain('var DEVICON_ASSETS = ');
     expect(html).toContain('cdn.jsdelivr.net/gh/devicons/devicon@v2.18.0/icons');
     expect(html).toContain("setAssetOptions(row.querySelector('.icon-select'), 'icon', skillName)");
-    expect(html).toContain("row.querySelector('.icon-select').disabled = !row.querySelector('.icon-toggle').checked");
-    expect(html).toContain("row.querySelector('.text-select').disabled = !row.querySelector('.text-toggle').checked");
+    expect(html).toContain(
+      "row.querySelector('.icon-select').disabled = !row.querySelector('.icon-toggle').checked",
+    );
+    expect(html).toContain(
+      "row.querySelector('.text-select').disabled = !row.querySelector('.text-toggle').checked",
+    );
     expect(html).toContain("target.classList.contains('icon-toggle')");
     expect(html).toContain('function deviconAssetFor(skillName)');
-    expect(html).toContain("function collectAssets(kind)");
+    expect(html).toContain('function collectAssets(kind)');
     expect(html).toContain("params.set('icons', icons)");
     expect(html).toContain("params.set('texts', texts)");
     // Entering a username fetches /api/skills and populates the skill boxes.
@@ -752,8 +753,8 @@ describe('preview and routing', () => {
     expect(html).toContain("forksInput.addEventListener('change', onSourceFilterChange)");
     expect(html).toContain("usernameInput.addEventListener('input'");
     expect(html).toContain('loadedSkills = skills;');
-    expect(html).toContain("syncRowAssets(row, true)");
-    expect(html).toContain("if (seq !== loadSeq) return false;");
+    expect(html).toContain('syncRowAssets(row, true)');
+    expect(html).toContain('if (seq !== loadSeq) return false;');
 
     // Prefilled skill rows expose the matching Devicon variants per skill.
     const assets = await app.request(
@@ -786,8 +787,12 @@ describe('preview and routing', () => {
     expect(iconSelects[2]).toContain('<option value="original"');
     expect(textSelects[2]).toBe('<option value="default" selected>Default</option>');
     // All image selectors start disabled and Default is selected.
-    expect(assetsList.match(/class="icon-select[^"]*" aria-label="Icon image" disabled>/g)).toHaveLength(3);
-    expect(assetsList.match(/class="text-select[^"]*" aria-label="Text image" disabled>/g)).toHaveLength(3);
+    expect(
+      assetsList.match(/class="icon-select[^"]*" aria-label="Icon image" disabled>/g),
+    ).toHaveLength(3);
+    expect(
+      assetsList.match(/class="text-select[^"]*" aria-label="Text image" disabled>/g),
+    ).toHaveLength(3);
 
     // Prefilled icon/text selections restore checkboxes, enabled selects, and chosen variants.
     const selected = await app.request(
@@ -863,6 +868,52 @@ describe('preview and routing', () => {
     const other = await app.request('http://localhost/nope');
     expect(other.status).toBe(404);
     expect(await other.text()).toBe('Not found');
+  });
+
+  it('rate limits repeated requests with Retry-After headers', async () => {
+    const app = makeApp({
+      rateLimit: { max: 2, windowSeconds: 60, autoMax: 1, autoWindowSeconds: 60 },
+    });
+    const url = apiUrl({ mode: 'manual', skills: 'TypeScript:10,React:9' });
+    expect((await app.request(url)).status).toBe(200);
+    expect((await app.request(url)).status).toBe(200);
+    const limited = await app.request(url);
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get('content-type')).toBe('image/svg+xml; charset=utf-8');
+    expect(Number(limited.headers.get('retry-after'))).toBeGreaterThan(0);
+    expect(await limited.text()).toContain('Too many requests');
+
+    const github = fakeGraphQL();
+    const autoApp = makeApp({
+      tokens: ['t'],
+      fetchImpl: github.fetchImpl,
+      rateLimit: { max: 100, windowSeconds: 60, autoMax: 1, autoWindowSeconds: 60 },
+    });
+    expect(
+      (await autoApp.request(apiUrl({ mode: 'auto', username: 'alice', scheme: 'light' }))).status,
+    ).toBe(200);
+    const autoLimited = await autoApp.request(
+      apiUrl({ mode: 'auto', username: 'alice', scheme: 'dark' }),
+    );
+    expect(autoLimited.status).toBe(429);
+    expect(autoLimited.headers.get('retry-after')).toBeTruthy();
+  });
+
+  it('honors rate limit env overrides from the request environment', async () => {
+    const app = makeApp({
+      rateLimit: { max: 2, windowSeconds: 60, autoMax: 1, autoWindowSeconds: 60 },
+    });
+    const url = apiUrl({ mode: 'manual', skills: 'TypeScript:10' });
+    const env = { RATE_LIMIT_MAX: '1' } as never;
+    const headersA = { 'x-forwarded-for': '198.51.100.10' };
+    expect((await app.request(url, { headers: headersA }, env)).status).toBe(200);
+    expect((await app.request(url, { headers: headersA }, env)).status).toBe(429);
+    // Invalid or non-positive overrides fall back to the configured defaults.
+    const lenient = { RATE_LIMIT_MAX: 'nope' } as never;
+    const headersB = { 'x-forwarded-for': '198.51.100.11' };
+    expect((await app.request(url, { headers: headersB }, lenient)).status).toBe(200);
+    expect((await app.request(url, { headers: headersB }, lenient)).status).toBe(200);
+    expect((await app.request(url, { headers: headersB }, lenient)).status).toBe(429);
   });
 
   it('still serves SVGs when cache reads and writes throw', async () => {

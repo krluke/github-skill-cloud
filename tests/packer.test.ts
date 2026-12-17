@@ -84,7 +84,10 @@ describe('packSkills - placement invariants', () => {
   it('is deterministic for a fixed seed and ignores input order', () => {
     const first = packSkills(makeWords(), BASE);
     const second = packSkills(makeWords(), BASE);
-    const reversed = packSkills(makeWords([...makeWords()].reverse().map((w) => [w.text, w.level])), BASE);
+    const reversed = packSkills(
+      makeWords([...makeWords()].reverse().map((w) => [w.text, w.level])),
+      BASE,
+    );
     expect(JSON.stringify(second.placements)).toBe(JSON.stringify(first.placements));
     expect(JSON.stringify(reversed)).toBe(JSON.stringify(first));
   });

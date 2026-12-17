@@ -17,8 +17,7 @@ export interface GitHubEnv {
 }
 
 export type GitHubReposResult =
-  | { ok: true; repos: RawRepo[] }
-  | { ok: false; status: number; message: string; title: string };
+  { ok: true; repos: RawRepo[] } | { ok: false; status: number; message: string; title: string };
 
 export interface GitHubRepoLoaderOptions {
   cache: CacheProvider;
@@ -48,10 +47,7 @@ function parseRawRepos(text: string): RawRepo[] | null {
 export function createGitHubRepoLoader(options: GitHubRepoLoaderOptions): GitHubRepoLoader {
   const { cache, resolveClient } = options;
 
-  const load = async (
-    username: string,
-    env: GitHubEnv | undefined,
-  ): Promise<GitHubReposResult> => {
+  const load = async (username: string, env: GitHubEnv | undefined): Promise<GitHubReposResult> => {
     const dataKey = `${GITHUB_DATA_KEY_PREFIX}${username}`;
     const cachedData = await safeCacheGet(cache, dataKey);
     let repos = cachedData ? parseRawRepos(cachedData) : null;
@@ -79,7 +75,12 @@ export function createGitHubRepoLoader(options: GitHubRepoLoaderOptions): GitHub
           };
         }
         if (error instanceof GitHubError) {
-          return { ok: false, status: error.status, message: error.message, title: 'GitHub request failed' };
+          return {
+            ok: false,
+            status: error.status,
+            message: error.message,
+            title: 'GitHub request failed',
+          };
         }
         return {
           ok: false,

@@ -3,17 +3,20 @@ import type { CacheProvider } from './adapters/cache.js';
 import { createMemoryCache, safeCacheGet, safeCacheSet } from './adapters/cache.js';
 import type { FontProvider } from './adapters/font.js';
 import {
-  QueryError,
-  parseQuery,
-  searchParamsToObject,
-  type ParsedQuery,
-} from './config/query.js';
+  createCacheRateLimiter,
+  createMemoryRateLimiter,
+  type RateLimiter,
+  type RateLimitPolicy,
+  type RateLimitResult,
+} from './adapters/rate-limit.js';
+import { QueryError, parseQuery, searchParamsToObject, type ParsedQuery } from './config/query.js';
 import { renderScheme, type CloudConfig, type CloudSkill } from './core.js';
 import { aggregateRepos } from './github/aggregator.js';
 import { createGitHubClient, parseTokens, type GitHubClient } from './github/client.js';
 import { createGitHubRepoLoader, type GitHubEnv } from './github/repo-loader.js';
 import { createFetchDeviconAssetProvider, type DeviconAssetProvider } from './devicon.js';
 import { svgCacheKey } from './http/cache-key.js';
+import { clientIp } from './http/client-ip.js';
 import { SVG_CACHE_CONTROL, SVG_CONTENT_TYPE } from './http/constants.js';
 import {
   jsonErrorResponse,
@@ -28,7 +31,23 @@ export { ERROR_CACHE_CONTROL, SVG_CACHE_CONTROL, SVG_CONTENT_TYPE } from './http
 
 export type RuntimeName = 'workers' | 'docker';
 
-export type AppEnv = GitHubEnv;
+export interface AppEnv extends GitHubEnv {
+  RATE_LIMIT_MAX?: string;
+  RATE_LIMIT_WINDOW_SECONDS?: string;
+  AUTO_RATE_LIMIT_MAX?: string;
+  AUTO_RATE_LIMIT_WINDOW_SECONDS?: string;
+}
+
+export interface RateLimitOptions {
+  /** General requests allowed per client IP per window. */
+  max?: number;
+  /** Window length for the general limit, in seconds. */
+  windowSeconds?: number;
+  /** GitHub-backed auto/hybrid lookups allowed per client IP per window. */
+  autoMax?: number;
+  /** Window length for GitHub-backed lookups, in seconds. */
+  autoWindowSeconds?: number;
+}
 
 export interface AppOptions {
   /** Runtime font provider (Node filesystem loader or Workers bundled bytes). */
@@ -43,11 +62,31 @@ export interface AppOptions {
   tokens?: string | readonly string[];
   fetchImpl?: typeof fetch;
   runtime?: RuntimeName;
-  /** Injectable clock for uptime reporting in tests. */
+  /** Override the built-in rate limiter (tests or custom deployments). */
+  rateLimiter?: RateLimiter;
+  /** Rate limiting policy, or `false` to disable it (tests). */
+  rateLimit?: RateLimitOptions | false;
+  /** Injectable clock for uptime reporting and rate-limit windows in tests. */
   now?: () => number;
 }
 
 const SVG_TTL_SECONDS = 4 * 60 * 60;
+const DEFAULT_RATE_LIMIT: Required<RateLimitOptions> = {
+  max: 120,
+  windowSeconds: 60,
+  autoMax: 30,
+  autoWindowSeconds: 60,
+};
+
+function envPositiveInt(value: string | undefined, fallback: number): number {
+  if (!value) return fallback;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+function retryHeaders(result: RateLimitResult): Record<string, string> {
+  return { 'Retry-After': String(result.retryAfterSeconds) };
+}
 
 function toCloudConfig(query: ParsedQuery): CloudConfig {
   return {
@@ -69,12 +108,50 @@ export function createApp(options: AppOptions): Hono<{ Bindings: AppEnv }> {
   const startedAt = now();
   const runtime: RuntimeName = options.runtime ?? 'docker';
   const fallbackTokens: string[] =
-    typeof options.tokens === 'string'
-      ? parseTokens(options.tokens)
-      : [...(options.tokens ?? [])];
+    typeof options.tokens === 'string' ? parseTokens(options.tokens) : [...(options.tokens ?? [])];
   const clients = new Map<string, GitHubClient>();
   const deviconProvider =
     options.devicon ?? createFetchDeviconAssetProvider({ fetchImpl: options.fetchImpl });
+  const rateLimitDefaults: Required<RateLimitOptions> | null =
+    options.rateLimit === false ? null : { ...DEFAULT_RATE_LIMIT, ...(options.rateLimit ?? {}) };
+  const rateLimiter: RateLimiter =
+    options.rateLimiter ??
+    (runtime === 'workers'
+      ? createCacheRateLimiter(cache, { now })
+      : createMemoryRateLimiter({ now }));
+
+  const limitPolicies = (
+    env: AppEnv | undefined,
+  ): { general: RateLimitPolicy; auto: RateLimitPolicy } | null => {
+    if (!rateLimitDefaults) return null;
+    return {
+      general: {
+        max: envPositiveInt(env?.RATE_LIMIT_MAX, rateLimitDefaults.max),
+        windowSeconds: envPositiveInt(
+          env?.RATE_LIMIT_WINDOW_SECONDS,
+          rateLimitDefaults.windowSeconds,
+        ),
+      },
+      auto: {
+        max: envPositiveInt(env?.AUTO_RATE_LIMIT_MAX, rateLimitDefaults.autoMax),
+        windowSeconds: envPositiveInt(
+          env?.AUTO_RATE_LIMIT_WINDOW_SECONDS,
+          rateLimitDefaults.autoWindowSeconds,
+        ),
+      },
+    };
+  };
+
+  const enforceRateLimit = async (
+    ip: string,
+    env: AppEnv | undefined,
+    scope: 'general' | 'auto',
+  ): Promise<RateLimitResult | null> => {
+    const policies = limitPolicies(env);
+    if (!policies) return null;
+    const result = await rateLimiter.check(scope === 'auto' ? `${ip}:auto` : ip, policies[scope]);
+    return result.allowed ? null : result;
+  };
 
   const resolveClient = (env: AppEnv | undefined): GitHubClient => {
     if (options.github) return options.github;
@@ -96,20 +173,42 @@ export function createApp(options: AppOptions): Hono<{ Bindings: AppEnv }> {
   const handler = async (c: {
     req: { url: string };
     env: AppEnv;
+    ip: string;
   }): Promise<Response> => {
-    let raw: Record<string, string> = {};
+    const raw = searchParamsToObject(new URL(c.req.url).searchParams);
+    const rawHints = readErrorHints(raw);
+    const generalLimited = await enforceRateLimit(c.ip, c.env, 'general');
+    if (generalLimited) {
+      return svgErrorResponse(
+        'Too many requests. Please wait a moment and try again.',
+        429,
+        rawHints,
+        'Too many requests',
+        retryHeaders(generalLimited),
+      );
+    }
     let query: ParsedQuery;
     try {
-      raw = searchParamsToObject(new URL(c.req.url).searchParams);
       query = parseQuery(raw);
     } catch (error) {
-      const hints = readErrorHints(raw);
       if (error instanceof QueryError) {
-        return svgErrorResponse(error.message, 400, hints, 'Invalid request');
+        return svgErrorResponse(error.message, 400, rawHints, 'Invalid request');
       }
-      return svgErrorResponse('Could not parse request parameters.', 400, hints);
+      return svgErrorResponse('Could not parse request parameters.', 400, rawHints);
     }
     const hints: ErrorHints = { width: query.width, height: query.height, scheme: query.scheme };
+    if (query.mode !== 'manual') {
+      const autoLimited = await enforceRateLimit(c.ip, c.env, 'auto');
+      if (autoLimited) {
+        return svgErrorResponse(
+          'Too many GitHub skill lookups from this client. Please wait and try again.',
+          429,
+          hints,
+          'Too many requests',
+          retryHeaders(autoLimited),
+        );
+      }
+    }
 
     const cacheKey = await svgCacheKey(query);
     const cachedSvg = await safeCacheGet(cache, cacheKey);
@@ -131,12 +230,7 @@ export function createApp(options: AppOptions): Hono<{ Bindings: AppEnv }> {
       const username = query.username!;
       const reposResult = await repoLoader.load(username, c.env);
       if (!reposResult.ok) {
-        return svgErrorResponse(
-          reposResult.message,
-          reposResult.status,
-          hints,
-          reposResult.title,
-        );
+        return svgErrorResponse(reposResult.message, reposResult.status, hints, reposResult.title);
       }
       skills = aggregateRepos(reposResult.repos, {
         includeForks: query.forks,
@@ -182,8 +276,12 @@ export function createApp(options: AppOptions): Hono<{ Bindings: AppEnv }> {
     });
   };
 
-  app.get('/api', (c) => handler({ req: { url: c.req.url }, env: c.env }));
-  app.get('/api/cloud', (c) => handler({ req: { url: c.req.url }, env: c.env }));
+  app.get('/api', (c) =>
+    handler({ req: { url: c.req.url }, env: c.env, ip: clientIp(c.req.raw.headers) }),
+  );
+  app.get('/api/cloud', (c) =>
+    handler({ req: { url: c.req.url }, env: c.env, ip: clientIp(c.req.raw.headers) }),
+  );
 
   app.get('/health', (c) => {
     const client = resolveClient(c.env);
@@ -205,6 +303,25 @@ export function createApp(options: AppOptions): Hono<{ Bindings: AppEnv }> {
   });
 
   app.get('/api/skills', async (c) => {
+    const ip = clientIp(c.req.raw.headers);
+    const generalLimited = await enforceRateLimit(ip, c.env, 'general');
+    if (generalLimited) {
+      return jsonErrorResponse(
+        'Too many requests. Please wait a moment and try again.',
+        429,
+        'Too many requests',
+        retryHeaders(generalLimited),
+      );
+    }
+    const autoLimited = await enforceRateLimit(ip, c.env, 'auto');
+    if (autoLimited) {
+      return jsonErrorResponse(
+        'Too many GitHub skill lookups from this client. Please wait and try again.',
+        429,
+        'Too many requests',
+        retryHeaders(autoLimited),
+      );
+    }
     const raw = searchParamsToObject(new URL(c.req.url).searchParams);
     let query: ParsedQuery;
     try {

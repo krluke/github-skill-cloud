@@ -53,9 +53,10 @@ const SAMPLE_DATA = {
   },
 };
 
-function recordingFetch(
-  responses: Array<Response | (() => Promise<Response>)>,
-): { fetchImpl: typeof fetch; requests: RecordedRequest[] } {
+function recordingFetch(responses: Array<Response | (() => Promise<Response>)>): {
+  fetchImpl: typeof fetch;
+  requests: RecordedRequest[];
+} {
   const requests: RecordedRequest[] = [];
   const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const headers = new Headers(init?.headers);

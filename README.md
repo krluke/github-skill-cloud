@@ -10,13 +10,19 @@ The API returns a self-contained SVG image. Add one snippet to your profile READ
 
 - **Automatic or manual skills:** use languages and repository topics from your GitHub profile, or list skills yourself with `1–10` proficiency levels.
 - **README-ready:** works as a plain SVG image and switches light/dark variants with `<picture>`.
-- **Visual options:** multiple themes, rectangle or ellipse layouts, three fonts, and optional Devicon icons or wordmarks.
+- **Visual options:** multiple themes, rectangle or ellipse layouts, three fonts, and optional [Devicon](https://devicon.dev/) icons or wordmarks.
 - **No setup for profile owners:** once a skill-cloud service is hosted for you, you only add a URL to your profile README. No GitHub token is needed on your side.
+
+## Devicon attribution
+
+This project uses **[Devicon](https://github.com/devicons/devicon)** (`v2.18.0`, pinned) for its optional technology icons and wordmarks. Devicon is an open-source project licensed under the MIT License (Copyright © 2015 konpa). Icon and wordmark SVGs are fetched from the pinned jsDelivr CDN and embedded inline only when selected with the `icons` / `texts` parameters or in the preview. All logos and wordmarks remain trademarks of their respective owners, and their use here does not imply endorsement.
+
+The bundled fonts (Inter, Roboto Condensed, and JetBrains Mono) are licensed under the SIL Open Font License 1.1. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the full Devicon license text, font details, and attribution notes.
 
 ## Examples
 
-| Light | Dark |
-| --- | --- |
+| Light                                           | Dark                                          |
+| ----------------------------------------------- | --------------------------------------------- |
 | ![Light theme example](docs/examples/light.png) | ![Dark theme example](docs/examples/dark.png) |
 
 ![Icons and wordmarks example](docs/examples/assets.png)
@@ -34,6 +40,7 @@ GitHub shows a special README at the top of your profile when you have a **publi
 
 Open your `README.md` for editing. Paste this where you want the cloud to appear:
 
+<!-- prettier-ignore -->
 ```html
 <p align="center">
   <picture>
@@ -94,13 +101,25 @@ GitHub and CDNs may cache images for a while, so a change to your profile or URL
 - **The image does not appear:** check that the service URL is working and that your profile repository is public and named exactly your username. Open the image URL directly in a browser to see the error message returned by the service.
 - **The cloud is blank or shows an error about GitHub:** the hosted service may not have a GitHub token configured yet. Ask the service administrator.
 - **The cloud is too crowded:** use the preview or add fewer skills, or increase the `width`/`height` query parameters in the URL.
+- **Too many requests (HTTP 429):** the hosted service applies per-client rate limits to prevent abuse (120 requests per minute generally, and 30 GitHub lookups per minute for `auto`/`hybrid` modes). Wait for the `Retry-After` interval and try again. Identical image requests are cached, so normal profile views should not hit the limit.
 
 ## For developers and administrators
 
 Run the service locally, deploy it to Cloudflare Workers or Docker, configure GitHub tokens, or read the API reference and technical details:
 
 - **[Developer README](DEVELOPERS.md)**
+- [Contributing](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
+- [Third-party notices](THIRD_PARTY_NOTICES.md)
 - [GitHub tokens](docs/github-tokens.md)
 - [Cloudflare Workers guide](docs/cloudflare-workers.md)
 - [Docker guide](docs/docker.md)
 - [Troubleshooting](docs/troubleshooting.md)
+
+## License
+
+This project is released under the [MIT License](LICENSE). Copyright © 2026 Luke Kobayashi. Third-party icons, wordmarks, and fonts are covered by their own licenses in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Disclaimer
+
+This project is an independent open-source project and is **not affiliated with, sponsored by, or endorsed by GitHub, Inc.**, Cloudflare, Inc., or the Devicon project. "GitHub" and other product names, logos, and trademarks are the property of their respective owners.

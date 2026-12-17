@@ -86,7 +86,9 @@ describe('API query parsing', () => {
   it('normalizes usernames to lowercase and validates them', () => {
     const query = parseQuery({ mode: 'auto', username: 'Octo-Cat' });
     expect(query.username).toBe('octo-cat');
-    expect(() => parseQuery({ mode: 'auto', username: '-bad' })).toThrow(/not a valid GitHub username/);
+    expect(() => parseQuery({ mode: 'auto', username: '-bad' })).toThrow(
+      /not a valid GitHub username/,
+    );
     expect(() => parseQuery({ mode: 'auto', username: 'bad--name' })).toThrow(
       /not a valid GitHub username/,
     );
@@ -142,20 +144,28 @@ describe('API query parsing', () => {
   });
 
   it('rejects unavailable or malformed asset selections', () => {
+    expect(() => parseQuery({ mode: 'manual', skills: 'React:9', icons: 'React:line' })).toThrow(
+      /has no icon variant "line"/,
+    );
     expect(() =>
-      parseQuery({ mode: 'manual', skills: 'React:9', icons: 'React:line' }),
-    ).toThrow(/has no icon variant "line"/);
-    expect(() =>
-      parseQuery({ mode: 'manual', skills: 'TypeScript:10', texts: 'TypeScript:original-wordmark' }),
+      parseQuery({
+        mode: 'manual',
+        skills: 'TypeScript:10',
+        texts: 'TypeScript:original-wordmark',
+      }),
     ).toThrow(/has no text image variant "original-wordmark"/);
-    expect(() =>
-      parseQuery({ mode: 'manual', skills: 'React:9', icons: 'React' }),
-    ).toThrow(/Name:Variant/);
+    expect(() => parseQuery({ mode: 'manual', skills: 'React:9', icons: 'React' })).toThrow(
+      /Name:Variant/,
+    );
     expect(() =>
       parseQuery({ mode: 'manual', skills: 'React:9', icons: 'React:original,react:original' }),
     ).toThrow(/duplicate skill name "react"/);
     expect(() =>
-      parseQuery({ mode: 'manual', skills: 'React:9', texts: 'React:original-wordmark,Bad:wordmark' }),
+      parseQuery({
+        mode: 'manual',
+        skills: 'React:9',
+        texts: 'React:original-wordmark,Bad:wordmark',
+      }),
     ).toThrow(/Bad/);
   });
 

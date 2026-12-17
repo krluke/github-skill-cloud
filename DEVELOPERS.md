@@ -16,6 +16,7 @@ This document contains the technical details for developers and operators workin
   - [GitHub aggregation](#github-aggregation)
   - [Layout and rendering](#layout-and-rendering)
   - [Caching layers](#caching-layers)
+  - [Rate limiting and abuse protection](#rate-limiting-and-abuse-protection)
   - [Environment variables](#environment-variables)
 - [Development](#development)
 - [Deployment internals](#deployment-internals)
@@ -59,7 +60,7 @@ npx wrangler secret put GITHUB_TOKENS
 
 For local Wrangler testing, copy `.dev.vars.example` to `.dev.vars` and add your token. Production uses an encrypted Wrangler secret; local `.dev.vars` values are not uploaded.
 
-Pushing to `main` also deploys automatically through `.github/workflows/deploy-worker.yml` after tests, typecheck, and build pass. Configure the GitHub repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` once; see the full [Cloudflare Workers guide](docs/cloudflare-workers.md#automatic-deployment-from-github).
+Pushing to `main` also deploys automatically through `.github/workflows/deploy-worker.yml` after lint, formatting, typecheck, coverage tests, and build pass. Configure the GitHub repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` once; see the full [Cloudflare Workers guide](docs/cloudflare-workers.md#automatic-deployment-from-github).
 
 ### Docker
 
@@ -82,10 +83,10 @@ The rendering core (`src/core.ts`) and layout/aggregator helpers are runtime-agn
 
 ## Modes
 
-| Mode | Required parameters | Behavior |
-| --- | --- | --- |
-| `manual` | `skills` | Render only the supplied `Name:Level` list. No GitHub token needed. |
-| `auto` | `username` | Aggregate the user's public repository languages and topics into levels `1–10`. Requires server-side `GITHUB_TOKENS`. |
+| Mode     | Required parameters  | Behavior                                                                                                                  |
+| -------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `manual` | `skills`             | Render only the supplied `Name:Level` list. No GitHub token needed.                                                       |
+| `auto`   | `username`           | Aggregate the user's public repository languages and topics into levels `1–10`. Requires server-side `GITHUB_TOKENS`.     |
 | `hybrid` | `username`, `skills` | Start from GitHub detected skills, then replace matching names or add new skills from `skills`. Requires `GITHUB_TOKENS`. |
 
 ## API reference
@@ -98,22 +99,22 @@ Returns `Content-Type: image/svg+xml; charset=utf-8`. Successful responses are c
 Cache-Control: public, max-age=14400, s-maxage=14400, stale-while-revalidate=86400
 ```
 
-| Parameter | Default | Description |
-| --- | --- | --- |
-| `username` | — | GitHub username. Required for `auto` and `hybrid` modes. |
-| `skills` | — | Manual skill list as `Name:Level` pairs, e.g. `TypeScript:10,React:9,Docker:7`. |
-| `icons` | — | Per-skill Devicon icon variants as `Name:Variant` pairs, e.g. `React:original,TypeScript:plain`. `default` uses the skill's first Devicon icon variant. |
-| `texts` | — | Per-skill Devicon wordmark variants as `Name:Variant` pairs, e.g. `React:original-wordmark`. `default` keeps the font-rendered skill name. |
-| `mode` | `auto` | `auto` (GitHub only), `manual` (`skills` only), or `hybrid` (GitHub + `skills` overrides). |
-| `theme` | `coral-navy` | `coral-navy`, `warm-earth`, `github-modern`, `ocean-teal`, or `monochrome`. |
-| `scheme` | `light` | `light` or `dark`. |
-| `shape` | `rectangle` | `rectangle` or `ellipse`. |
-| `width` | `840` | Canvas width in px, `400–1200`. |
-| `height` | `420` | Canvas height in px, `200–800`. |
-| `font` | `condensed` | `condensed` (Roboto Condensed), `sans` (Inter), or `mono` (JetBrains Mono). |
-| `topics` | `true` | Include repository topics alongside languages (`true`/`false`). |
-| `forks` | `false` | Include forked repositories (`true`/`false`). |
-| `seed` | `42` | PRNG seed for deterministic layouts; `0–4294967295`. |
+| Parameter  | Default      | Description                                                                                                                                             |
+| ---------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `username` | —            | GitHub username. Required for `auto` and `hybrid` modes.                                                                                                |
+| `skills`   | —            | Manual skill list as `Name:Level` pairs, e.g. `TypeScript:10,React:9,Docker:7`.                                                                         |
+| `icons`    | —            | Per-skill Devicon icon variants as `Name:Variant` pairs, e.g. `React:original,TypeScript:plain`. `default` uses the skill's first Devicon icon variant. |
+| `texts`    | —            | Per-skill Devicon wordmark variants as `Name:Variant` pairs, e.g. `React:original-wordmark`. `default` keeps the font-rendered skill name.              |
+| `mode`     | `auto`       | `auto` (GitHub only), `manual` (`skills` only), or `hybrid` (GitHub + `skills` overrides).                                                              |
+| `theme`    | `coral-navy` | `coral-navy`, `warm-earth`, `github-modern`, `ocean-teal`, or `monochrome`.                                                                             |
+| `scheme`   | `light`      | `light` or `dark`.                                                                                                                                      |
+| `shape`    | `rectangle`  | `rectangle` or `ellipse`.                                                                                                                               |
+| `width`    | `840`        | Canvas width in px, `400–1200`.                                                                                                                         |
+| `height`   | `420`        | Canvas height in px, `200–800`.                                                                                                                         |
+| `font`     | `condensed`  | `condensed` (Roboto Condensed), `sans` (Inter), or `mono` (JetBrains Mono).                                                                             |
+| `topics`   | `true`       | Include repository topics alongside languages (`true`/`false`).                                                                                         |
+| `forks`    | `false`      | Include forked repositories (`true`/`false`).                                                                                                           |
+| `seed`     | `42`         | PRNG seed for deterministic layouts; `0–4294967295`.                                                                                                    |
 
 Invalid parameters and upstream failures return a styled fallback SVG (`image/svg+xml`) with `Cache-Control: no-store, max-age=60` instead of JSON or a broken image. The fallback contains a human-readable message and title:
 
@@ -121,7 +122,8 @@ Invalid parameters and upstream failures return a styled fallback SVG (`image/sv
 - `404` GitHub user not found
 - `422` no languages/topics found for the user
 - `500` rendering failure (for example, characters outside Latin font coverage)
-- `502` / `503` GitHub upstream failure, missing tokens, or exhausted rate limits
+- `502` / `503` GitHub upstream failure, missing tokens, or exhausted GitHub rate limits
+- `429` client rate limit exceeded; includes a `Retry-After` header
 
 Unknown `/api/...` paths return a `404` SVG error; other unknown paths return plain text `Not found`.
 
@@ -160,7 +162,7 @@ GET /api/skills?username=octocat&topics=true&forks=false
 }
 ```
 
-Errors use JSON `{ "error": "...", "title": "..." }` with the same status codes as `/api` (`400`, `404`, `422`, `502`, `503`). The response is `Cache-Control: no-store`. GitHub lookups require `GITHUB_TOKENS`; without a token the endpoint returns `503` with setup guidance. See [GitHub tokens](docs/github-tokens.md).
+Errors use JSON `{ "error": "...", "title": "..." }` with the same status codes as `/api` (`400`, `404`, `422`, `429`, `502`, `503`). The response is `Cache-Control: no-store`. GitHub lookups require `GITHUB_TOKENS`; without a token the endpoint returns `503` with setup guidance. See [GitHub tokens](docs/github-tokens.md).
 
 ### `GET /api/preview`
 
@@ -204,13 +206,28 @@ A single GraphQL query fetches up to 100 public owned repositories (newest first
 2. **Application:** normalized query → SHA-256 cache key stored in Workers Cache API, optional Workers KV (`createKvCache`), or Node in-memory LRU.
 3. **GitHub data:** raw repository data is cached per username for 4 hours independently of visual parameters, so light and dark requests trigger only one GitHub API call.
 
+### Rate limiting and abuse protection
+
+The app applies fixed-window rate limits per client IP (using `cf-connecting-ip`, `x-forwarded-for`, or `x-real-ip` when present) before parsing expensive requests:
+
+- **General limit:** 120 requests per 60 seconds for `/api`, `/api/cloud`, and `/api/skills`. Over the limit returns `429` with `Retry-After`.
+- **GitHub lookup limit:** an additional 30 requests per 60 seconds for `auto`/`hybrid` modes and `/api/skills`, protecting GitHub tokens and upstream quota.
+
+Limits are configurable per deployment with `RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_SECONDS`, `AUTO_RATE_LIMIT_MAX`, and `AUTO_RATE_LIMIT_WINDOW_SECONDS`. In Node/Docker the limiter is an in-process memory map (resets on restart); in Workers it uses the Workers Cache API and is best-effort per edge location. For hard global protection, configure a Cloudflare WAF rate-limiting rule in front of the Worker (see the [Cloudflare Workers guide](docs/cloudflare-workers.md#protect-the-worker-from-abuse)).
+
+CPU cost is also bounded in the application itself: manual queries accept at most 50 skills (`MAX_QUERY_SKILLS`), aggregated GitHub results are capped at 50 skills, skill names are limited to 48 characters, canvas dimensions are bounded (`width` 400–1200, `height` 200–800), and SVG/GitHub responses are cached for 4 hours. Unsupported or oversized requests fail cheaply with `400`; repeated renders hit the cache. Cloudflare Workers still enforce the platform CPU limit; see [Troubleshooting](docs/troubleshooting.md#the-deployed-worker-returns-cputime-limit-errors).
+
 ### Environment variables
 
-| Variable | Used by | Description |
-| --- | --- | --- |
-| `GITHUB_TOKENS` | Node, Docker, Workers | Comma-separated GitHub tokens for `auto`/`hybrid` modes. Rotated on rate limits and auth failures. Local Node reads it from the shell environment; Docker Compose reads `.env`; local Workers reads `.dev.vars`; deployed Workers reads a Wrangler secret. See [GitHub tokens](docs/github-tokens.md). |
-| `PORT` | Node / Docker | Listening port (default `3000`). Ignored by Workers; use `wrangler dev --port` locally instead. |
-| `HOST` | Node / Docker | Bind address (default `0.0.0.0`). Ignored by Workers. |
+| Variable                         | Used by               | Description                                                                                                                                                                                                                                                                                            |
+| -------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GITHUB_TOKENS`                  | Node, Docker, Workers | Comma-separated GitHub tokens for `auto`/`hybrid` modes. Rotated on rate limits and auth failures. Local Node reads it from the shell environment; Docker Compose reads `.env`; local Workers reads `.dev.vars`; deployed Workers reads a Wrangler secret. See [GitHub tokens](docs/github-tokens.md). |
+| `PORT`                           | Node / Docker         | Listening port (default `3000`). Ignored by Workers; use `wrangler dev --port` locally instead.                                                                                                                                                                                                        |
+| `HOST`                           | Node / Docker         | Bind address (default `0.0.0.0`). Ignored by Workers.                                                                                                                                                                                                                                                  |
+| `RATE_LIMIT_MAX`                 | Node, Docker, Workers | General requests allowed per client IP per window (default `120`). Positive integer; invalid values fall back to the default.                                                                                                                                                                          |
+| `RATE_LIMIT_WINDOW_SECONDS`      | Node, Docker, Workers | General rate-limit window in seconds (default `60`).                                                                                                                                                                                                                                                   |
+| `AUTO_RATE_LIMIT_MAX`            | Node, Docker, Workers | GitHub-backed `auto`/`hybrid` and `/api/skills` requests allowed per client IP per window (default `30`).                                                                                                                                                                                              |
+| `AUTO_RATE_LIMIT_WINDOW_SECONDS` | Node, Docker, Workers | GitHub-backed rate-limit window in seconds (default `60`).                                                                                                                                                                                                                                             |
 
 ## Development
 
@@ -221,10 +238,17 @@ npm run dev            # Node server with reload (port 3000)
 npm run build          # Build CLI, library, Node entrypoint, and Workers bundle
 npm start              # Run built Node server (dist/node.js)
 npm test               # Vitest suite
+npm run test:coverage  # Vitest with V8 coverage and thresholds
 npm run typecheck      # tsc --noEmit
+npm run lint           # ESLint (typescript-eslint flat config)
+npm run format         # Prettier write
+npm run format:check   # Prettier check (CI)
+npm run check          # lint + format:check + typecheck + test
 npm run dev:worker     # Build and run locally with Wrangler (port 8787)
 npm run deploy:worker  # Build and deploy to Cloudflare Workers
 ```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the contribution workflow and [SECURITY.md](SECURITY.md) for private vulnerability reporting. Dependabot is configured in `.github/dependabot.yml` for npm and GitHub Actions updates.
 
 `npm run build` produces:
 
@@ -249,7 +273,7 @@ Run `node dist/cli.js --help` for all flags.
 
 ## Deployment internals
 
-- **Cloudflare Workers:** `wrangler.toml` points at `dist/worker.js` with `compatibility_date = "2026-01-01"` and `[observability] enabled = true`. Local secrets come from `.dev.vars`; production secrets use `npx wrangler secret put GITHUB_TOKENS`. Pushes to `main` deploy through GitHub Actions (`.github/workflows/deploy-worker.yml`) using the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; pull requests only run tests/typecheck/build. See the [Cloudflare Workers guide](docs/cloudflare-workers.md#automatic-deployment-from-github).
+- **Cloudflare Workers:** `wrangler.toml` points at `dist/worker.js` with `compatibility_date = "2026-01-01"` and `[observability] enabled = true`. Local secrets come from `.dev.vars`; production secrets use `npx wrangler secret put GITHUB_TOKENS`. Optional rate-limit overrides can be set as Worker vars/secrets (`RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_SECONDS`, `AUTO_RATE_LIMIT_MAX`, `AUTO_RATE_LIMIT_WINDOW_SECONDS`). Pushes to `main` deploy through GitHub Actions (`.github/workflows/deploy-worker.yml`) using the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; pull requests only run lint/format/typecheck/coverage/build. For hard global abuse protection, add a Cloudflare WAF rate-limiting rule (see the [Cloudflare Workers guide](docs/cloudflare-workers.md#protect-the-worker-from-abuse)). See the [Cloudflare Workers guide](docs/cloudflare-workers.md#automatic-deployment-from-github).
 - **Docker:** `Dockerfile` is a multi-stage build using `node:22-alpine` to build and `gcr.io/distroless/nodejs22-debian12` to run `dist/node.js` as a non-interactive Node process. `docker-compose.yml` publishes `${PORT:-3000}` and passes `GITHUB_TOKENS` from `.env`. The Node cache is a 500-entry in-memory LRU; it resets on restart. See the [Docker guide](docs/docker.md).
 - **Templates:** `.env.example` documents Node/Docker variables; `.dev.vars.example` documents local Workers secrets.
 
@@ -258,16 +282,20 @@ Run `node dist/cli.js --help` for all flags.
 ```text
 github-skill-cloud/
 ├── assets/fonts/                  # OFL-licensed WOFF fonts (Inter, Roboto Condensed, JetBrains Mono)
-├── .github/workflows/
-│   └── deploy-worker.yml          # Test on PRs; build + deploy Worker on pushes to main
+├── .github/
+│   ├── ISSUE_TEMPLATE/            # Bug report / feature request forms
+│   ├── workflows/
+│   │   └── deploy-worker.yml      # Lint/format/test on PRs; build + deploy Worker on main
+│   ├── dependabot.yml             # Weekly npm and GitHub Actions updates
+│   └── PULL_REQUEST_TEMPLATE.md
 ├── docs/
 │   ├── examples/                  # PNG example images used in the main README
 │   ├── github-tokens.md           # Token creation and server-side configuration
-│   ├── cloudflare-workers.md      # Wrangler local testing and deployment guide
+│   ├── cloudflare-workers.md      # Wrangler local testing, deployment, and abuse protection
 │   ├── docker.md                  # Docker Compose / VPS / Tunnel guide
 │   └── troubleshooting.md         # Common problems and fixes
 ├── src/
-│   ├── app.ts                     # Hono app wiring, routes, request handler, caching
+│   ├── app.ts                     # Hono app wiring, routes, request handler, caching, rate limits
 │   ├── core.ts                    # Runtime-agnostic packing + rendering pipeline
 │   ├── devicon.ts                 # Devicon catalog lookup, SVG parsing, and CDN asset provider
 │   ├── devicon-data.ts            # Generated Devicon v2.18.0 variant metadata
@@ -275,7 +303,8 @@ github-skill-cloud/
 │   ├── http/
 │   │   ├── constants.ts           # SVG content type and cache-control headers
 │   │   ├── responses.ts           # Styled SVG and JSON error responses
-│   │   └── cache-key.ts           # Canonical query serialization and cache key hashing
+│   │   ├── cache-key.ts           # Canonical query serialization and cache key hashing
+│   │   └── client-ip.ts           # Client IP extraction from proxy headers
 │   ├── preview/
 │   │   ├── page.ts                # Self-contained preview HTML page and browser script
 │   │   └── rows.ts                # Preview skill row markup and asset option helpers
@@ -288,7 +317,8 @@ github-skill-cloud/
 │   │   ├── cache.ts               # CacheProvider interface + LRU memory cache
 │   │   ├── cache-workers.ts       # Workers Cache API + KV adapters
 │   │   ├── font.ts                # Runtime-agnostic opentype.js font service
-│   │   └── font-node.ts           # Node filesystem font loader
+│   │   ├── font-node.ts           # Node filesystem font loader
+│   │   └── rate-limit.ts          # Memory + Workers Cache API fixed-window rate limiters
 │   ├── config/
 │   │   ├── query.ts               # Zod query parameter validation
 │   │   ├── schema.ts              # skills.yml schema (shared with the CLI)
@@ -306,10 +336,17 @@ github-skill-cloud/
 │   │   └── error-svg.ts           # Styled fallback SVG generator
 │   ├── cli.ts / cli-run.ts        # Optional offline SVG generator
 │   └── index.ts                   # Library API
-├── tests/                         # Packer, renderer, aggregator, API, caching, CLI tests
+├── tests/                         # Packer, renderer, aggregator, API, caching, rate-limit, CLI tests
 ├── .dev.vars.example              # Local Workers secret template (copy to .dev.vars)
 ├── .env.example                   # Docker Compose / Node environment template
+├── CONTRIBUTING.md                # Development workflow and PR guidelines
+├── SECURITY.md                    # Vulnerability reporting policy
+├── THIRD_PARTY_NOTICES.md         # Devicon MIT license, font OFL notes, trademark disclaimer
+├── LICENSE                        # Project MIT license
 ├── DEVELOPERS.md                  # This developer guide
+├── eslint.config.js               # ESLint flat config
+├── .prettierrc.json               # Prettier config
+├── vitest.config.ts               # Test and coverage thresholds
 ├── Dockerfile
 ├── docker-compose.yml
 ├── wrangler.toml
@@ -322,4 +359,8 @@ github-skill-cloud/
 - [Cloudflare Workers guide](docs/cloudflare-workers.md)
 - [Docker guide](docs/docker.md)
 - [Troubleshooting](docs/troubleshooting.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
+- [Third-party notices](THIRD_PARTY_NOTICES.md)
+- [License](LICENSE)
 - [Main README](README.md)

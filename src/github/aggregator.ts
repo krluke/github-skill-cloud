@@ -51,7 +51,10 @@ export function languageWeight(bytes: number): number {
  * weight so framework topics sit alongside mid-to-high languages instead of
  * dominating or vanishing. All scores are min-max normalized to [1, 10].
  */
-export function aggregateRepos(repos: readonly RawRepo[], options: AggregateOptions = {}): AggregatedSkill[] {
+export function aggregateRepos(
+  repos: readonly RawRepo[],
+  options: AggregateOptions = {},
+): AggregatedSkill[] {
   const includeForks = options.includeForks ?? false;
   const includeTopics = options.includeTopics ?? true;
 
@@ -93,9 +96,7 @@ export function aggregateRepos(repos: readonly RawRepo[], options: AggregateOpti
     for (const [topic, count] of topicCounts) {
       const frequency = maxCount > 0 ? count / maxCount : 0;
       const weight =
-        maxLanguage > 0
-          ? maxLanguage * (0.35 + 0.45 * frequency)
-          : Math.log(1 + count);
+        maxLanguage > 0 ? maxLanguage * (0.35 + 0.45 * frequency) : Math.log(1 + count);
       const existing = candidates.get(topic);
       if (existing) {
         // A language and a topic can share a name (e.g. Python). Keep the

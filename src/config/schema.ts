@@ -48,7 +48,7 @@ export const MAX_SKILLS = 50;
 
 export const skillsFileSchema = z
   .object({
-    config: configSchema.default({}),
+    config: configSchema.prefault({}),
     skills: z.array(skillSchema).min(1).max(MAX_SKILLS),
   })
   .strict()
@@ -95,12 +95,14 @@ export class ConfigError extends Error {
   override readonly name = 'ConfigError';
 }
 
-function formatPath(issuePath: (string | number)[]): string {
+function formatPath(issuePath: readonly PropertyKey[]): string {
   if (issuePath.length === 0) return '(root)';
   return issuePath
-    .map((segment, index) =>
-      typeof segment === 'number' ? `[${segment}]` : `${index === 0 ? '' : '.'}${segment}`,
-    )
+    .map((segment, index) => {
+      if (typeof segment === 'number') return `[${segment}]`;
+      const key = typeof segment === 'symbol' ? segment.toString() : segment;
+      return `${index === 0 ? '' : '.'}${key}`;
+    })
     .join('');
 }
 
@@ -110,7 +112,7 @@ export function formatZodError(error: z.ZodError, source: string): string {
     const message =
       issue.code === 'unrecognized_keys'
         ? `unknown key${issue.keys.length > 1 ? 's' : ''}: ${issue.keys.join(', ')}`
-        : issue.code === 'invalid_type' && issue.received === 'undefined'
+        : issue.code === 'invalid_type' && /received undefined\b/.test(issue.message)
           ? 'missing required value'
           : issue.message;
     return `  ${source}: ${location} — ${message}`;
@@ -157,7 +159,9 @@ export function parseConfigText(text: string, filePath: string): SkillsDocument 
       if (error instanceof yaml.YAMLException) {
         const mark = error.mark;
         const location = mark ? ` (line ${mark.line + 1}, column ${mark.column + 1})` : '';
-        throw new ConfigError(`cannot parse ${filePath}: YAML syntax error${location}: ${error.reason}`);
+        throw new ConfigError(
+          `cannot parse ${filePath}: YAML syntax error${location}: ${error.reason}`,
+        );
       }
       throw new ConfigError(`cannot parse ${filePath}: ${(error as Error).message}`);
     }

@@ -143,9 +143,9 @@ curl "http://localhost:3000/health"
 
 ## Common token errors
 
-| Message / symptom | Likely cause | Fix |
-| --- | --- | --- |
-| `no GitHub token is configured (set GITHUB_TOKENS)` (`503`) | Token is missing in the runtime you are testing. | Set it in the right place: shell for Node, `.dev.vars` for local Workers, `wrangler secret put` for deployed Workers, `.env` for Docker. Restart the server after local changes. |
-| `Bad credentials` / auth failures (`503`) | Token was copied incorrectly, was revoked, or expired. | Re-copy the token, remove accidental spaces/quotes in local env files, or create a replacement and update the secret. |
-| `GitHub API rate limit exhausted` (`503`) | One token hit its hourly quota. | Wait for the reset time (shown in the error) or configure multiple comma-separated tokens. Requests are cached for 4 hours per username to reduce usage. |
-| GitHub username works in `curl` but not in the browser preview | Preview is talking to a different server/runtime than your curl command. | Check the port (`8787` for Wrangler, `3000` for Node) and open the preview on the same origin whose `/api/skills` works. |
+| Message / symptom                                              | Likely cause                                                             | Fix                                                                                                                                                                              |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `no GitHub token is configured (set GITHUB_TOKENS)` (`503`)    | Token is missing in the runtime you are testing.                         | Set it in the right place: shell for Node, `.dev.vars` for local Workers, `wrangler secret put` for deployed Workers, `.env` for Docker. Restart the server after local changes. |
+| `Bad credentials` / auth failures (`503`)                      | Token was copied incorrectly, was revoked, or expired.                   | Re-copy the token, remove accidental spaces/quotes in local env files, or create a replacement and update the secret.                                                            |
+| `GitHub API rate limit exhausted` (`503`)                      | One token hit its hourly quota.                                          | Wait for the reset time (shown in the error) or configure multiple comma-separated tokens. Requests are cached for 4 hours per username to reduce usage.                         |
+| GitHub username works in `curl` but not in the browser preview | Preview is talking to a different server/runtime than your curl command. | Check the port (`8787` for Wrangler, `3000` for Node) and open the preview on the same origin whose `/api/skills` works.                                                         |

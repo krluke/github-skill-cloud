@@ -41,10 +41,7 @@ function skillLevelOptions(selected: string): string {
     .join('');
 }
 
-function imageChoiceOptions(
-  choices: readonly ImageChoice[],
-  selectedValue = 'default',
-): string {
+function imageChoiceOptions(choices: readonly ImageChoice[], selectedValue = 'default'): string {
   const active = choices.some((choice) => choice.value === selectedValue)
     ? selectedValue
     : 'default';
@@ -68,7 +65,10 @@ export function previewAssetSelections(raw: string): Map<string, string> {
     const separator = trimmed.lastIndexOf(':');
     if (separator <= 0 || separator === trimmed.length - 1) continue;
     const name = trimmed.slice(0, separator).trim();
-    const variant = trimmed.slice(separator + 1).trim().toLowerCase();
+    const variant = trimmed
+      .slice(separator + 1)
+      .trim()
+      .toLowerCase();
     if (!name || !variant) continue;
     const key = name.toLowerCase();
     if (!selections.has(key)) selections.set(key, variant);
@@ -101,9 +101,10 @@ export function previewSkillRows(
     const name = (separator > 0 ? trimmed.slice(0, separator) : trimmed).trim();
     if (!name) continue;
     const levelText = separator > 0 ? trimmed.slice(separator + 1).trim() : '';
-    const level = /^\d+$/.test(levelText) && Number(levelText) >= 1 && Number(levelText) <= 10
-      ? levelText
-      : '5';
+    const level =
+      /^\d+$/.test(levelText) && Number(levelText) >= 1 && Number(levelText) <= 10
+        ? levelText
+        : '5';
     const icon = previewAssetFor(iconSelections, name);
     const text = previewAssetFor(textSelections, name);
     rows.push({
