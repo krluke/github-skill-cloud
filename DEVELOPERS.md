@@ -177,7 +177,7 @@ Skill boxes contain:
 
 The skill dropdown covers the full Devicon catalog plus `CI/CD`, `Machine Learning`, and `REST`; custom names in a preview URL are added as options. Checked selections are serialized as `icons` / `texts` query parameters and preloaded when opening a preview URL.
 
-Entering a GitHub username calls `/api/skills` and fills the skill boxes with detected skills and levels. While in `manual` mode, typing a username switches to `auto`; changing topics or forks refreshes the boxes. In `hybrid` mode, detected skills merge with existing boxes while preserving manual levels as overrides. Editing a skill name/level, adding a box, or removing a box while in `auto` switches to `manual`; Icon/Text selections are preserved for matching skills and sent in all modes. Loading progress and errors (missing `GITHUB_TOKENS`, unknown user, etc.) appear in the status line under the username field.
+The preview has no Mode selector. Without a username, skill boxes are treated as a manual list. Entering a GitHub username automatically calls `/api/skills` and fills the boxes with detected skills and levels; changing topics or forks refreshes them. While the boxes match the loaded GitHub data, generated URLs use `mode=auto`. Editing a skill name/level, adding a box, or removing a box marks the list as manually customized and switches generated URLs to `mode=manual`; changing the username or toggling topics/forks reloads GitHub data and returns to automatic mode. Icon/Text/color selections are preserved for matching skills and sent in all preview modes. Loading progress and errors (missing `GITHUB_TOKENS`, unknown user, etc.) appear in the status line under the username field.
 
 ## Technical specifications
 
