@@ -804,6 +804,29 @@ describe('preview and routing', () => {
     expect(html).toContain("'</picture>'");
     expect(html).not.toContain('![GitHub Skill Cloud]');
     expect(html).toContain('Copy README snippet');
+    // The cloud is shown inside a GitHub profile README-style Skills section that
+    // supports light and dark schemes (no avatar or unrelated profile bio text).
+    expect(html).toContain('class="preview card" id="preview"');
+    expect(html).toContain(
+      '<div class="profile-preview" id="profile-preview" aria-label="Skill cloud embedded in a GitHub profile README">',
+    );
+    expect(html).toContain('<h2 class="profile-preview-heading">Skills</h2>');
+    expect(html).toContain('<hr class="profile-preview-rule">');
+    expect(html).toContain(
+      '.profile-preview { border: 1px solid #d0d7de; border-radius: 6px; background: #fff; color: #1f2328;',
+    );
+    expect(html).toContain(
+      '.profile-preview-rule { margin: 0 0 16px; border: 0; border-top: 1px solid #d0d7de; }',
+    );
+    expect(html).toContain(
+      '.preview.dark .profile-preview { border-color: #30363d; background: #0d1117; color: #e6edf3; }',
+    );
+    expect(html).toContain('.preview.dark .profile-preview-rule { border-top-color: #30363d; }');
+    expect(html).toContain(
+      '.preview img { display: block; width: 100%; max-width: 100%; height: auto; border: 0; border-radius: 0; background: transparent; }',
+    );
+    expect(html).not.toContain('I use NixOS btw');
+    expect(html).not.toContain('profile-picture');
     // Client script keeps image options in sync with the selected skill and checkbox state.
     expect(html).toContain('var DEVICON_ASSETS = ');
     expect(html).toContain('cdn.jsdelivr.net/gh/devicons/devicon@v2.18.0/icons');
@@ -960,6 +983,8 @@ describe('preview and routing', () => {
     expect(prefilledHtml).not.toContain('"><script>alert(1)');
     expect(prefilledHtml).toContain('<option value="warm-earth" selected>');
     expect(prefilledHtml).toContain('<option value="dark" selected>');
+    // Dark scheme starts the GitHub profile preview in dark mode before JS runs.
+    expect(prefilledHtml).toContain('class="preview card dark" id="preview"');
     // Even a manual/hybrid URL with no skills keeps one editable row available.
     expect(skillsListHtml(prefilledHtml).match(/class="skill-row"/g)).toHaveLength(1);
 

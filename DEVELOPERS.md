@@ -167,7 +167,7 @@ Errors use JSON `{ "error": "...", "title": "..." }` with the same status codes 
 
 ### `GET /api/preview`
 
-A self-contained HTML playground for testing parameters and copying a `<picture>` / Markdown snippet. It is served with `Cache-Control: no-store`.
+A self-contained HTML playground for testing parameters and copying a `<picture>` / Markdown snippet. The rendered cloud is shown inside a mock GitHub profile README section with a `Skills` heading, divider line, and bordered card, styled for both light and dark schemes. It is served with `Cache-Control: no-store`.
 
 Skill boxes contain:
 

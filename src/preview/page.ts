@@ -58,10 +58,17 @@ export function renderPreviewHtml(requestUrl: string): string {
   .check { display: flex; align-items: center; gap: 6px; font-size: 13px; }
   .check input { width: auto; }
   button { font: inherit; padding: 8px 12px; border-radius: 6px; border: 0; background: #0969da; color: #fff; cursor: pointer; font-weight: 600; }
-  .preview { display: grid; gap: 12px; place-items: center; }
-  .preview img { max-width: 100%; height: auto; border-radius: 8px; border: 1px solid #d0d7de; background: #fff; }
-  .preview.dark img { background: #0d1117; }
+  .preview { display: grid; gap: 12px; align-content: start; }
+  .preview.dark { background: #0d1117; border-color: #30363d; color: #e6edf3; }
+  .profile-preview { border: 1px solid #d0d7de; border-radius: 6px; background: #fff; color: #1f2328; padding: 16px 24px 24px; }
+  .preview.dark .profile-preview { border-color: #30363d; background: #0d1117; color: #e6edf3; }
+  .profile-preview-heading { margin: 0 0 8px; font-size: 16px; line-height: 1.25; font-weight: 600; }
+  .profile-preview-rule { margin: 0 0 16px; border: 0; border-top: 1px solid #d0d7de; }
+  .preview.dark .profile-preview-rule { border-top-color: #30363d; }
+  .profile-preview-cloud { display: grid; place-items: center; min-height: 220px; }
+  .preview img { display: block; width: 100%; max-width: 100%; height: auto; border: 0; border-radius: 0; background: transparent; }
   pre { width: 100%; box-sizing: border-box; overflow: auto; background: #f6f8fa; border: 1px solid #d0d7de; border-radius: 8px; padding: 10px; font-size: 12px; margin: 0; }
+  .preview.dark pre { background: #161b22; border-color: #30363d; color: #e6edf3; }
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .field { display: grid; gap: 4px; font-size: 12px; font-weight: 600; }
   .field-head { display: flex; align-items: center; justify-content: space-between; }
@@ -157,8 +164,14 @@ export function renderPreviewHtml(requestUrl: string): string {
       <button id="copy" type="button">Copy README snippet</button>
     </div>
   </section>
-  <section class="preview card" id="preview">
-    <img id="cloud" alt="Skill cloud preview">
+  <section class="preview card${scheme === 'dark' ? ' dark' : ''}" id="preview">
+    <div class="profile-preview" id="profile-preview" aria-label="Skill cloud embedded in a GitHub profile README">
+      <h2 class="profile-preview-heading">Skills</h2>
+      <hr class="profile-preview-rule">
+      <div class="profile-preview-cloud">
+        <img id="cloud" alt="Skill cloud preview">
+      </div>
+    </div>
     <pre id="snippet"></pre>
   </section>
 </main>
